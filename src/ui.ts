@@ -88,14 +88,17 @@ export function renderHTML(
     
     <!-- Header & Navigasi Switcher -->
     <header class="neu-card p-6 mb-8 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
-      <div class="text-center md:text-left">
-        <div class="inline-block mb-2">
-          <span class="px-3 py-1 text-xs font-semibold text-emerald-800 bg-emerald-200/70 rounded-full">
-            E-Presensi PKKM
-          </span>
+      <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+        <img id="header-logo" src="" alt="Logo KKM" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
+        <div>
+          <div class="inline-block mb-1.5">
+            <span class="px-3 py-1 text-xs font-semibold text-emerald-800 bg-emerald-200/70 rounded-full">
+              E-Presensi PKKM
+            </span>
+          </div>
+          <h1 id="header-kegiatan" class="text-xl md:text-2xl font-bold text-slate-800">PKKM Tahunan Se-KKM MTsN 2 Jember</h1>
+          <p id="header-penyelenggara" class="text-xs md:text-sm font-semibold text-emerald-700 mt-0.5">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</p>
         </div>
-        <h1 id="header-kegiatan" class="text-xl md:text-2xl font-bold text-slate-800">PKKM Tahunan Se-KKM MTsN 2 Jember</h1>
-        <p id="header-penyelenggara" class="text-xs md:text-sm font-semibold text-emerald-700 mt-0.5">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</p>
       </div>
 
       <div class="neu-inset p-1.5 flex gap-2 shrink-0">
@@ -194,12 +197,19 @@ export function renderHTML(
       <!-- Konten Utama Admin -->
       <div id="admin-panel" class="hidden space-y-6">
         <!-- Kop Surat Resmi (Print/PDF) -->
-        <div class="print-only text-center border-b-4 border-double border-slate-900 pb-3 mb-4">
-          <h2 class="text-base font-bold uppercase">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
-          <h3 id="print-penyelenggara" class="text-lg font-bold uppercase">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</h3>
-          <p id="print-alamat" class="text-xs">Jalan Merak Nomor 11 Jember 68116; Telepon (0331) 482926</p>
-          <div class="mt-3 text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
-          <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
+        <div class="print-only border-b-4 border-double border-slate-900 pb-3 mb-4">
+          <div class="flex items-center justify-center gap-4">
+            <img id="print-logo" src="" alt="Logo KKM" class="hidden w-16 h-16 object-contain" />
+            <div class="text-center">
+              <h2 class="text-base font-bold uppercase">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
+              <h3 id="print-penyelenggara" class="text-lg font-bold uppercase">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</h3>
+              <p id="print-alamat" class="text-xs">Jalan Merak Nomor 11 Jember 68116; Telepon (0331) 482926</p>
+            </div>
+          </div>
+          <div class="text-center mt-3">
+            <div class="text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
+            <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
+          </div>
         </div>
 
         <!-- Ringkasan Statistik -->
@@ -222,7 +232,7 @@ export function renderHTML(
           </div>
         </div>
 
-        <!-- Monitoring Checklist 18 Lembaga (3 Utusan per Lembaga) -->
+        <!-- Monitoring Checklist 18 Lembaga -->
         <div class="neu-card p-6 no-print">
           <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
             <h3 class="font-bold text-base text-slate-800">Matriks Kehadiran 18 Lembaga (K: Kamad, W: Waka Kurikulum, O: Operator)</h3>
@@ -243,7 +253,7 @@ export function renderHTML(
                 <option value="MTsN 2 Jember (Induk KKM)">MTsN 2 Jember (Induk KKM)</option>
               </select>
               <button onclick="toggleSettingsModal()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                ⚙️ Pengaturan
+                ⚙️ Pengaturan & Logo
               </button>
             </div>
           </div>
@@ -263,9 +273,23 @@ export function renderHTML(
           </table>
         </div>
 
-        <!-- Form Pengaturan Acara -->
+        <!-- Form Pengaturan Acara & Upload Logo Transparan -->
         <div id="settings-box" class="hidden neu-card p-6 no-print">
-          <h3 class="font-bold text-base text-slate-800 mb-4">Pengaturan Informasi Kegiatan</h3>
+          <h3 class="font-bold text-base text-slate-800 mb-4">Pengaturan Logo KKM & Informasi Kegiatan</h3>
+          
+          <!-- Upload Logo Auto-Transparent PNG -->
+          <div class="p-4 rounded-2xl bg-white/50 border border-emerald-800/10 mb-5 flex flex-col sm:flex-row items-center gap-4">
+            <div class="w-20 h-20 rounded-2xl neu-inset flex items-center justify-center p-2 shrink-0">
+              <img id="preview-logo" src="" alt="Preview" class="hidden max-w-full max-h-full object-contain" />
+              <span id="preview-placeholder" class="text-xs text-slate-400 text-center">Belum ada logo</span>
+            </div>
+            <div class="flex-1 text-center sm:text-left">
+              <label class="block text-sm font-bold text-slate-700 mb-1">Upload Logo KKM (Otomatis Transparan PNG)</label>
+              <p class="text-xs text-slate-500 mb-2">Background putih di luar lingkaran logo otomatis dihapus menjadi transparan.</p>
+              <input type="file" id="logo-file-input" accept="image/*" onchange="processLogoToTransparentPNG(event)" class="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer" />
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <input type="text" id="set-kegiatan" placeholder="Nama Kegiatan" class="neu-inset px-4 py-2.5" />
             <input type="text" id="set-penyelenggara" placeholder="Nama Penyelenggara (Kop)" class="neu-inset px-4 py-2.5" />
@@ -273,7 +297,7 @@ export function renderHTML(
             <input type="date" id="set-tanggal" class="neu-inset px-4 py-2.5" />
             <input type="text" id="set-tempat" placeholder="Tempat Kegiatan" class="neu-inset px-4 py-2.5" />
             <input type="text" id="set-pin" placeholder="PIN Baru (Opsional)" class="neu-inset px-4 py-2.5" />
-            <button onclick="saveSettings()" class="neu-btn-green py-2.5 font-semibold md:col-span-2">Simpan Perubahan</button>
+            <button onclick="saveSettings()" class="neu-btn-green py-2.5 font-semibold md:col-span-2">Simpan Perubahan & Logo</button>
           </div>
         </div>
       </div>
@@ -287,8 +311,92 @@ export function renderHTML(
     let slotsCache = [];
     let currentPin = '';
     let attendanceCache = [];
+    let currentLogoBase64 = '';
     let isDrawing = false;
     let hasSigned = false;
+
+    function applyLogoUI(base64) {
+      const hLogo = document.getElementById('header-logo');
+      const pLogo = document.getElementById('print-logo');
+      const prevLogo = document.getElementById('preview-logo');
+      const prevPlace = document.getElementById('preview-placeholder');
+
+      if (base64 && base64.startsWith('data:image')) {
+        hLogo.src = base64;
+        hLogo.classList.remove('hidden');
+        pLogo.src = base64;
+        pLogo.classList.remove('hidden');
+        if (prevLogo) {
+          prevLogo.src = base64;
+          prevLogo.classList.remove('hidden');
+          prevPlace.classList.add('hidden');
+        }
+      }
+    }
+
+    // Konversi otomatis gambar upload menjadi PNG transparan (hapus background putih luar)
+    function processLogoToTransparentPNG(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxSize = 260;
+          const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+
+          const offCanvas = document.createElement('canvas');
+          offCanvas.width = w;
+          offCanvas.height = h;
+          const oCtx = offCanvas.getContext('2d');
+          oCtx.drawImage(img, 0, 0, w, h);
+
+          const imgData = oCtx.getImageData(0, 0, w, h);
+          const data = imgData.data;
+          const visited = new Uint8Array(w * h);
+          const queue = [];
+
+          const isNearWhite = (idx) => {
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            return r > 225 && g > 225 && b > 225;
+          };
+
+          // Mulai flood-fill dari 4 sisi tepi gambar agar area dalam logo tetap terjaga
+          for (let x = 0; x < w; x++) {
+            queue.push(x, (h - 1) * w + x);
+          }
+          for (let y = 0; y < h; y++) {
+            queue.push(y * w, y * w + (w - 1));
+          }
+
+          while (queue.length > 0) {
+            const pos = queue.pop();
+            if (visited[pos]) continue;
+            visited[pos] = 1;
+
+            const pxIdx = pos * 4;
+            if (isNearWhite(pxIdx)) {
+              data[pxIdx + 3] = 0; // Jadikan transparan
+              const x = pos % w;
+              const y = Math.floor(pos / w);
+              if (x > 0) queue.push(pos - 1);
+              if (x < w - 1) queue.push(pos + 1);
+              if (y > 0) queue.push(pos - w);
+              if (y < h - 1) queue.push(pos + w);
+            }
+          }
+
+          oCtx.putImageData(imgData, 0, 0);
+          currentLogoBase64 = offCanvas.toDataURL('image/png');
+          applyLogoUI(currentLogoBase64);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
 
     async function initData() {
       const [resSet, resSlots] = await Promise.all([
@@ -308,11 +416,15 @@ export function renderHTML(
         document.getElementById('print-penyelenggara').innerText = data.penyelenggara;
         document.getElementById('print-alamat').innerText = data.alamat_kop;
         document.getElementById('print-tanggal').innerText = data.tanggal;
+
+        if (data.logo_base64) {
+          currentLogoBase64 = data.logo_base64;
+          applyLogoUI(data.logo_base64);
+        }
       }
     }
     initData();
 
-    // Update pilihan jabatan & status slot saat lembaga/pengawas dipilih
     function handleLembagaChange() {
       const lembaga = document.getElementById('asal').value;
       const statusBox = document.getElementById('slot-status-box');
@@ -325,7 +437,6 @@ export function renderHTML(
         return;
       }
 
-      // Jika dipilih Pengawas Madrasah (Tim Penilai)
       if (lembaga === 'Pengawas Madrasah (Tim Penilai)') {
         statusBox.classList.remove('hidden');
         statusTitle.innerText = 'Status Kehadiran Pengawas Madrasah (Tim Penilai):';
@@ -354,7 +465,6 @@ export function renderHTML(
         return;
       }
 
-      // Jika dipilih MTsN 2 Jember (Induk KKM)
       if (lembaga === 'MTsN 2 Jember (Induk KKM)') {
         statusBox.classList.add('hidden');
         jabatanSelect.innerHTML = \`
@@ -365,7 +475,6 @@ export function renderHTML(
         return;
       }
 
-      // Jika dipilih salah satu dari 18 Lembaga
       statusBox.classList.remove('hidden');
       statusTitle.innerText = 'Status Kehadiran Utusan Lembaga Ini:';
       badgesContainer.className = 'grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs';
@@ -411,7 +520,6 @@ export function renderHTML(
       }
     }
 
-    // Canvas Tanda Tangan
     const canvas = document.getElementById('sig-canvas');
     const ctx = canvas.getContext('2d');
     function resizeCanvas() {
@@ -509,6 +617,10 @@ export function renderHTML(
       document.getElementById('set-alamat').value = data.settings.alamat_kop;
       document.getElementById('set-tanggal').value = data.settings.tanggal;
       document.getElementById('set-tempat').value = data.settings.tempat;
+      if (data.settings.logo_base64) {
+        currentLogoBase64 = data.settings.logo_base64;
+        applyLogoUI(data.settings.logo_base64);
+      }
 
       updateDashboard(data.attendance);
     }
@@ -600,7 +712,8 @@ export function renderHTML(
         alamat_kop: document.getElementById('set-alamat').value,
         tanggal: document.getElementById('set-tanggal').value,
         tempat: document.getElementById('set-tempat').value,
-        new_pin: document.getElementById('set-pin').value
+        new_pin: document.getElementById('set-pin').value,
+        logo_base64: currentLogoBase64
       };
       const res = await fetch('/api/admin/settings', {
         method: 'PUT',
@@ -609,7 +722,7 @@ export function renderHTML(
       });
       if (res.ok) {
         if (payload.new_pin) currentPin = payload.new_pin;
-        alert('Pengaturan berhasil diperbarui!');
+        alert('Pengaturan dan logo berhasil disimpan!');
         initData();
       }
     }
