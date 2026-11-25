@@ -43,10 +43,10 @@ app.get('/', (c) => {
   return c.html(renderHTML(DAFTAR_18_LEMBAGA, JABATAN_UTUSAN, JABATAN_PENGAWAS));
 });
 
-// Ambil Info Kegiatan
+// Ambil Info Kegiatan & Logo
 app.get('/api/settings', async (c) => {
   const settings = await c.env.DB.prepare(
-    'SELECT nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat FROM settings WHERE id = 1'
+    'SELECT nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, logo_base64 FROM settings WHERE id = 1'
   ).first();
   return c.json(settings);
 });
@@ -68,7 +68,6 @@ app.post('/api/attendance', async (c) => {
     return c.json({ error: 'Semua kolom wajib diisi dan ditandatangani.' }, 400);
   }
 
-  // Cek anti-duplikat untuk 18 lembaga maupun slot Penilai 1 & Penilai 2 Pengawas Madrasah
   const isSlotLocked =
     DAFTAR_18_LEMBAGA.includes(asal_instansi) ||
     asal_instansi === 'Pengawas Madrasah (Tim Penilai)';
@@ -121,17 +120,25 @@ app.delete('/api/admin/attendance/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Admin: Update Pengaturan Acara
+// Admin: Update Pengaturan Acara & Logo PNG Transparan
 app.put('/api/admin/settings', async (c) => {
   const pin = c.req.header('x-admin-pin');
   const settings: any = await c.env.DB.prepare('SELECT admin_pin FROM settings WHERE id = 1').first();
   if (!settings || settings.admin_pin !== pin) return c.json({ error: 'Unauthorized' }, 401);
 
-  const { nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, new_pin } = await c.req.json();
+  const { nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, new_pin, logo_base64 } = await c.req.json();
   await c.env.DB.prepare(
-    `UPDATE settings SET nama_kegiatan = ?, penyelenggara = ?, alamat_kop = ?, tanggal = ?, tempat = ?, admin_pin = ? WHERE id = 1`
+    `UPDATE settings SET nama_kegiatan = ?, penyelenggara = ?, alamat_kop = ?, tanggal = ?, tempat = ?, admin_pin = ?, logo_base64 = ? WHERE id = 1`
   )
-    .bind(nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, new_pin || pin)
+    .bind(
+      nama_kegiatan,
+      penyelenggara,
+      alamat_kop,
+      tanggal,
+      tempat,
+      new_pin || pin,
+      logo_base64 !== undefined ? logo_base64 : settings.logo_base64
+    )
     .run();
 
   return c.json({ success: true });
