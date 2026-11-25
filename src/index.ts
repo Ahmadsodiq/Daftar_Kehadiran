@@ -28,10 +28,17 @@ export const DAFTAR_18_LEMBAGA = [
   "18. MTs Unggulan Nuris"
 ];
 
+export const JABATAN_UTUSAN = [
+  "Kepala Madrasah",
+  "Waka Kurikulum",
+  "Operator Madrasah"
+];
+
 app.get('/', (c) => {
-  return c.html(renderHTML(DAFTAR_18_LEMBAGA));
+  return c.html(renderHTML(DAFTAR_18_LEMBAGA, JABATAN_UTUSAN));
 });
 
+// Ambil Info Kegiatan
 app.get('/api/settings', async (c) => {
   const settings = await c.env.DB.prepare(
     'SELECT nama_kegiatan, penyelenggara, nomor_surat, alamat_kop, tanggal, tempat FROM settings WHERE id = 1'
@@ -39,24 +46,49 @@ app.get('/api/settings', async (c) => {
   return c.json(settings);
 });
 
+// Cek Jabatan yang sudah terisi per Lembaga
+app.get('/api/slots', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT asal_instansi, jabatan, nama FROM attendance'
+  ).all();
+  return c.json(results);
+});
+
+// Simpan Kehadiran Pengunjung
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
-  const { nama, nip_nuptk, jabatan, asal_instansi, no_hp, ttd_base64 } = body;
+  const { asal_instansi, nama, jabatan, ttd_base64 } = body;
 
-  if (!nama || !jabatan || !asal_instansi || !ttd_base64) {
-    return c.json({ error: 'Data wajib belum lengkap' }, 400);
+  if (!asal_instansi || !nama || !jabatan || !ttd_base64) {
+    return c.json({ error: 'Semua kolom wajib diisi dan ditandatangani.' }, 400);
+  }
+
+  // Cek apakah slot jabatan pada lembaga tersebut sudah terisi (kecuali unsur Kemenag/Penilai)
+  if (DAFTAR_18_LEMBAGA.includes(asal_instansi)) {
+    const existing = await c.env.DB.prepare(
+      'SELECT nama FROM attendance WHERE asal_instansi = ? AND jabatan = ?'
+    )
+      .bind(asal_instansi, jabatan)
+      .first();
+
+    if (existing) {
+      return c.json(
+        { error: `Jabatan ${jabatan} dari ${asal_instansi} sudah diisi oleh ${existing.nama}.` },
+        409
+      );
+    }
   }
 
   await c.env.DB.prepare(
-    `INSERT INTO attendance (nama, nip_nuptk, jabatan, asal_instansi, no_hp, ttd_base64) 
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO attendance (asal_instansi, nama, jabatan, ttd_base64) VALUES (?, ?, ?, ?)`
   )
-    .bind(nama, nip_nuptk || '-', jabatan, asal_instansi, no_hp || '-', ttd_base64)
+    .bind(asal_instansi, nama.trim(), jabatan, ttd_base64)
     .run();
 
   return c.json({ success: true });
 });
 
+// Admin: Ambil Data & Pengaturan
 app.post('/api/admin/data', async (c) => {
   const { pin } = await c.req.json();
   const settings: any = await c.env.DB.prepare('SELECT * FROM settings WHERE id = 1').first();
@@ -65,10 +97,11 @@ app.post('/api/admin/data', async (c) => {
     return c.json({ error: 'PIN Admin salah' }, 401);
   }
 
-  const { results } = await c.env.DB.prepare('SELECT * FROM attendance ORDER BY id DESC').all();
+  const { results } = await c.env.DB.prepare('SELECT * FROM attendance ORDER BY id ASC').all();
   return c.json({ settings, attendance: results });
 });
 
+// Admin: Hapus Data Peserta
 app.delete('/api/admin/attendance/:id', async (c) => {
   const pin = c.req.header('x-admin-pin');
   const settings: any = await c.env.DB.prepare('SELECT admin_pin FROM settings WHERE id = 1').first();
@@ -79,6 +112,7 @@ app.delete('/api/admin/attendance/:id', async (c) => {
   return c.json({ success: true });
 });
 
+// Admin: Update Pengaturan Acara
 app.put('/api/admin/settings', async (c) => {
   const pin = c.req.header('x-admin-pin');
   const settings: any = await c.env.DB.prepare('SELECT admin_pin FROM settings WHERE id = 1').first();
