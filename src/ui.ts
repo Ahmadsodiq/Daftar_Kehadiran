@@ -1,4 +1,4 @@
-export function renderHTML(lembagaList: string[]) {
+export function renderHTML(lembagaList: string[], jabatanList: string[]) {
   const optionsHTML = lembagaList
     .map((item) => `<option value="${item}">${item}</option>`)
     .join('');
@@ -87,7 +87,7 @@ export function renderHTML(lembagaList: string[]) {
       <div class="text-center md:text-left">
         <div class="flex flex-wrap justify-center md:justify-start items-center gap-2 mb-2">
           <span class="px-3 py-1 text-xs font-semibold text-emerald-800 bg-emerald-200/70 rounded-full">
-            E-Presensi PKKM
+            E-Presensi PKKM (3 Utusan / Lembaga)
           </span>
           <span id="badge-surat" class="px-3 py-1 text-xs font-medium text-slate-600 bg-white/60 rounded-full">
             No: B-54/KKMTs.13.32.02/11/2026
@@ -108,7 +108,7 @@ export function renderHTML(lembagaList: string[]) {
     </header>
 
     <!-- ================= VIEW 1: DASHBOARD PENGUNJUNG ================= -->
-    <main id="view-pengunjung" class="fade-slide max-w-3xl mx-auto">
+    <main id="view-pengunjung" class="fade-slide max-w-2xl mx-auto">
       <div class="neu-card p-6 md:p-8">
         <div class="flex flex-wrap gap-4 justify-between items-center pb-5 mb-6 border-b border-emerald-900/10 text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-tanggal" class="text-slate-800">-</strong></div>
@@ -116,64 +116,56 @@ export function renderHTML(lembagaList: string[]) {
         </div>
 
         <form id="form-absensi" class="space-y-5">
+          <!-- LANGKAH 1: PILIH LEMBAGA -->
           <div>
-            <label class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga Madrasah (Se-KKM MTsN 2 Jember) *</label>
-            <select id="asal" onchange="toggleCustomInstansi()" required class="neu-inset w-full px-4 py-3 text-sm font-medium text-slate-800">
-              <option value="">-- Pilih Lembaga Madrasah (1 - 18) --</option>
-              <optgroup label="Daftar 18 Madrasah Se-KKM MTsN 2 Jember">
+            <label class="block text-sm font-semibold text-slate-700 mb-2">1. Pilih Asal Lembaga Madrasah *</label>
+            <select id="asal" onchange="handleLembagaChange()" required class="neu-inset w-full px-4 py-3.5 text-sm font-semibold text-slate-800">
+              <option value="">-- Pilih Lembaga (1 - 18 Se-KKM MTsN 2 Jember) --</option>
+              <optgroup label="18 Lembaga Peserta PKKM">
                 ${optionsHTML}
               </optgroup>
               <optgroup label="Unsur Kemenag / Penilai">
                 <option value="Kemenag Kab. Jember / Tim Penilai">Kemenag Kab. Jember / Tim Penilai</option>
                 <option value="MTsN 2 Jember (Induk KKM)">MTsN 2 Jember (Induk KKM)</option>
-                <option value="LAINNYA">Instansi Lainnya (Ketik Manual)...</option>
               </optgroup>
             </select>
-            <input type="text" id="asal-custom" placeholder="Tuliskan nama instansi Anda..." class="hidden neu-inset w-full px-4 py-3 text-sm mt-3" />
-          </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">Nama Lengkap & Gelar *</label>
-              <input type="text" id="nama" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3 text-sm" />
-            </div>
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">Jabatan / Unsur *</label>
-              <select id="jabatan" required class="neu-inset w-full px-4 py-3 text-sm">
-                <option value="">-- Pilih Jabatan --</option>
-                <option value="Kepala Madrasah">Kepala Madrasah</option>
-                <option value="Tim Penilai / Pengawas Madrasah">Tim Penilai / Pengawas Madrasah</option>
-                <option value="Wakil Kepala Madrasah">Wakil Kepala Madrasah</option>
-                <option value="Operator / Bendahara / TU">Operator / Bendahara / TU</option>
-                <option value="Pendidik / Tim Sukses PKKM">Pendidik / Tim Sukses PKKM</option>
-                <option value="Ketua Yayasan / Komite">Ketua Yayasan / Komite</option>
-              </select>
+            <!-- Status Slot 3 Utusan Lembaga -->
+            <div id="slot-status-box" class="hidden mt-3 p-3.5 rounded-2xl bg-white/50 border border-emerald-800/10">
+              <p class="text-xs font-semibold text-slate-600 mb-2">Status Kehadiran Utusan Lembaga Ini:</p>
+              <div id="slot-badges" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"></div>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">NIP / NUPTK / PegID</label>
-              <input type="text" id="nip" placeholder="Opsional" class="neu-inset w-full px-4 py-3 text-sm" />
-            </div>
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">Nomor WhatsApp</label>
-              <input type="tel" id="hp" placeholder="08xxxxxxxxxx" class="neu-inset w-full px-4 py-3 text-sm" />
-            </div>
+          <!-- LANGKAH 2: ISI NAMA -->
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-2">2. Nama Lengkap & Gelar *</label>
+            <input type="text" id="nama" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Area Tanda Tangan Digital -->
+          <!-- LANGKAH 3: PILIH JABATAN -->
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-2">3. Pilih Jabatan Utusan *</label>
+            <select id="jabatan" required class="neu-inset w-full px-4 py-3.5 text-sm font-medium text-slate-800">
+              <option value="">-- Pilih Jabatan Utusan --</option>
+              <option value="Kepala Madrasah">Kepala Madrasah</option>
+              <option value="Waka Kurikulum">Waka Kurikulum</option>
+              <option value="Operator Madrasah">Operator Madrasah</option>
+            </select>
+          </div>
+
+          <!-- LANGKAH 4: TANDA TANGAN -->
           <div>
             <div class="flex justify-between items-center mb-2">
-              <label class="text-sm font-semibold text-slate-700">Tanda Tangan Digital *</label>
+              <label class="text-sm font-semibold text-slate-700">4. Tanda Tangan Digital *</label>
               <button type="button" onclick="clearCanvas()" class="neu-btn px-3 py-1 text-xs font-semibold text-rose-600">
                 Ulangi TTD
               </button>
             </div>
-            <div class="neu-inset p-2 bg-white/60">
+            <div class="neu-inset p-2 bg-white/70">
               <canvas id="sig-canvas" class="w-full h-44 rounded-xl cursor-crosshair touch-none"></canvas>
             </div>
-            <p class="text-xs text-slate-500 mt-1.5">Silakan tanda tangan menggunakan jari atau stylus pada kotak di atas.</p>
+            <p class="text-xs text-slate-500 mt-1.5">Bubuhkan tanda tangan menggunakan jari atau stylus pada kotak di atas.</p>
           </div>
 
           <button type="submit" id="btn-submit" class="neu-btn-green w-full py-3.5 font-bold text-base tracking-wide">
@@ -191,14 +183,14 @@ export function renderHTML(lembagaList: string[]) {
           🔒
         </div>
         <h2 class="text-xl font-bold text-slate-800 mb-1">Akses Panitia / Admin KKM</h2>
-        <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk memantau kehadiran 18 lembaga</p>
+        <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk memantau 54 utusan (18 lembaga × 3 utusan)</p>
         <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
         <button onclick="loginAdmin()" class="neu-btn-green w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
 
       <!-- Konten Utama Admin -->
       <div id="admin-panel" class="hidden space-y-6">
-        <!-- Kop Surat Resmi (Hanya muncul saat Print/PDF) -->
+        <!-- Kop Surat Resmi (Print/PDF) -->
         <div class="print-only text-center border-b-4 border-double border-slate-900 pb-3 mb-4">
           <h2 class="text-base font-bold uppercase">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
           <h3 id="print-penyelenggara" class="text-lg font-bold uppercase">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</h3>
@@ -210,16 +202,16 @@ export function renderHTML(lembagaList: string[]) {
         <!-- Ringkasan Statistik -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 no-print">
           <div class="neu-card p-4 text-center">
-            <p class="text-xs text-slate-500">Lembaga Hadir</p>
-            <p class="text-2xl font-bold text-emerald-700 mt-1"><span id="stat-lembaga">0</span> / 18</p>
+            <p class="text-xs text-slate-500">Lembaga Lengkap (3/3)</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1"><span id="stat-lengkap">0</span> / 18</p>
           </div>
           <div class="neu-card p-4 text-center">
-            <p class="text-xs text-slate-500">Total Peserta Hadir</p>
-            <p id="stat-total" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+            <p class="text-xs text-slate-500">Total Utusan Hadir</p>
+            <p class="text-2xl font-bold text-slate-800 mt-1"><span id="stat-total">0</span> / 54</p>
           </div>
           <div class="neu-card p-4 text-center">
-            <p class="text-xs text-slate-500">Tim Penilai / Pengawas</p>
-            <p id="stat-penilai" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+            <p class="text-xs text-slate-500">Kamad / Waka / Ops</p>
+            <p id="stat-rincian" class="text-lg font-bold text-emerald-800 mt-1.5">0 / 0 / 0</p>
           </div>
           <div class="neu-card p-4 flex flex-col justify-center gap-2">
             <button onclick="window.print()" class="neu-btn-green py-2 px-3 text-xs font-semibold">🖨️ Cetak Daftar Hadir</button>
@@ -227,13 +219,13 @@ export function renderHTML(lembagaList: string[]) {
           </div>
         </div>
 
-        <!-- Monitoring Checklist 18 Lembaga -->
+        <!-- Monitoring Checklist 18 Lembaga (3 Utusan per Lembaga) -->
         <div class="neu-card p-6 no-print">
-          <div class="flex justify-between items-center mb-3">
-            <h3 class="font-bold text-base text-slate-800">Status Kehadiran 18 Lembaga KKM MTsN 2 Jember</h3>
-            <span class="text-xs text-emerald-700 font-semibold">Hijau = Sudah Hadir</span>
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h3 class="font-bold text-base text-slate-800">Matriks Kehadiran 18 Lembaga (K: Kamad, W: Waka Kurikulum, O: Operator)</h3>
+            <span class="text-xs text-emerald-700 font-semibold">Hijau Penuh = 3 Utusan Lengkap</span>
           </div>
-          <div id="grid-18-lembaga" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 text-xs"></div>
+          <div id="grid-18-lembaga" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs"></div>
         </div>
 
         <!-- Tabel Daftar Hadir -->
@@ -256,9 +248,9 @@ export function renderHTML(lembagaList: string[]) {
             <thead>
               <tr class="border-b-2 border-emerald-800/20 text-emerald-900 bg-emerald-50/40">
                 <th class="py-2.5 px-2 text-center w-10">No</th>
-                <th class="py-2.5 px-2">Nama & NIP/NUPTK</th>
-                <th class="py-2.5 px-2">Jabatan</th>
                 <th class="py-2.5 px-2">Asal Lembaga</th>
+                <th class="py-2.5 px-2">Nama Lengkap</th>
+                <th class="py-2.5 px-2">Jabatan Utusan</th>
                 <th class="py-2.5 px-2 text-center">Tanda Tangan</th>
                 <th class="py-2.5 px-2 text-center no-print">Aksi</th>
               </tr>
@@ -287,14 +279,21 @@ export function renderHTML(lembagaList: string[]) {
 
   <script>
     const MASTER_18_LEMBAGA = ${JSON.stringify(lembagaList)};
+    const MASTER_JABATAN = ${JSON.stringify(jabatanList)};
+    let slotsCache = [];
     let currentPin = '';
     let attendanceCache = [];
     let isDrawing = false;
     let hasSigned = false;
 
-    async function loadSettings() {
-      const res = await fetch('/api/settings');
-      const data = await res.json();
+    async function initData() {
+      const [resSet, resSlots] = await Promise.all([
+        fetch('/api/settings'),
+        fetch('/api/slots')
+      ]);
+      const data = await resSet.json();
+      slotsCache = await resSlots.json();
+
       if (data) {
         document.getElementById('header-kegiatan').innerText = data.nama_kegiatan;
         document.getElementById('header-penyelenggara').innerText = data.penyelenggara;
@@ -309,18 +308,55 @@ export function renderHTML(lembagaList: string[]) {
         document.getElementById('print-tanggal').innerText = data.tanggal;
       }
     }
-    loadSettings();
+    initData();
 
-    function toggleCustomInstansi() {
-      const val = document.getElementById('asal').value;
-      const customInput = document.getElementById('asal-custom');
-      if (val === 'LAINNYA') {
-        customInput.classList.remove('hidden');
-        customInput.required = true;
-      } else {
-        customInput.classList.add('hidden');
-        customInput.required = false;
+    // Update pilihan jabatan & status slot saat lembaga dipilih
+    function handleLembagaChange() {
+      const lembaga = document.getElementById('asal').value;
+      const statusBox = document.getElementById('slot-status-box');
+      const badgesContainer = document.getElementById('slot-badges');
+      const jabatanSelect = document.getElementById('jabatan');
+
+      if (!lembaga) {
+        statusBox.classList.add('hidden');
+        return;
       }
+
+      const is18Lembaga = MASTER_18_LEMBAGA.includes(lembaga);
+      if (!is18Lembaga) {
+        statusBox.classList.add('hidden');
+        jabatanSelect.innerHTML = \`
+          <option value="">-- Pilih Jabatan --</option>
+          <option value="Tim Penilai / Pengawas Madrasah">Tim Penilai / Pengawas Madrasah</option>
+          <option value="Kepala MTsN 2 Jember">Kepala MTsN 2 Jember</option>
+          <option value="Panitia KKM MTsN 2 Jember">Panitia KKM MTsN 2 Jember</option>
+        \`;
+        return;
+      }
+
+      statusBox.classList.remove('hidden');
+      const terisi = slotsCache.filter((s) => s.asal_instansi === lembaga);
+
+      badgesContainer.innerHTML = MASTER_JABATAN.map((jab) => {
+        const found = terisi.find((t) => t.jabatan === jab);
+        return \`
+          <div class="p-2 rounded-xl border \${
+            found
+              ? 'bg-emerald-100/80 border-emerald-400 text-emerald-900'
+              : 'bg-white border-slate-200 text-slate-600'
+          }">
+            <div class="font-bold">\${jab}</div>
+            <div class="text-[11px] truncate">\${found ? '✅ ' + found.nama : '⏳ Belum hadir'}</div>
+          </div>
+        \`;
+      }).join('');
+
+      // Kunci opsi jabatan yang sudah terisi
+      jabatanSelect.innerHTML = '<option value="">-- Pilih Jabatan Utusan --</option>' +
+        MASTER_JABATAN.map((jab) => {
+          const found = terisi.find((t) => t.jabatan === jab);
+          return \`<option value="\${jab}" \${found ? 'disabled' : ''}>\${jab} \${found ? '(Sudah Hadir)' : ''}</option>\`;
+        }).join('');
     }
 
     function switchView(view) {
@@ -388,19 +424,14 @@ export function renderHTML(lembagaList: string[]) {
       e.preventDefault();
       if (!hasSigned) return alert('Mohon bubuhkan tanda tangan terlebih dahulu.');
 
-      const asalSelect = document.getElementById('asal').value;
-      const asalFinal = asalSelect === 'LAINNYA' ? document.getElementById('asal-custom').value : asalSelect;
-
       const btn = document.getElementById('btn-submit');
       btn.disabled = true;
       btn.innerText = 'Menyimpan...';
 
       const payload = {
+        asal_instansi: document.getElementById('asal').value,
         nama: document.getElementById('nama').value,
-        nip_nuptk: document.getElementById('nip').value,
         jabatan: document.getElementById('jabatan').value,
-        asal_instansi: asalFinal,
-        no_hp: document.getElementById('hp').value,
         ttd_base64: canvas.toDataURL('image/png')
       };
 
@@ -410,13 +441,15 @@ export function renderHTML(lembagaList: string[]) {
         body: JSON.stringify(payload)
       });
 
+      const result = await res.json();
       if (res.ok) {
-        alert('Terima kasih! Kehadiran untuk ' + asalFinal + ' berhasil dicatat.');
+        alert('Terima kasih! Kehadiran ' + payload.jabatan + ' dari ' + payload.asal_instansi + ' berhasil dicatat.');
         document.getElementById('form-absensi').reset();
-        toggleCustomInstansi();
+        document.getElementById('slot-status-box').classList.add('hidden');
         clearCanvas();
+        await initData();
       } else {
-        alert('Gagal menyimpan data.');
+        alert(result.error || 'Gagal menyimpan data.');
       }
       btn.disabled = false;
       btn.innerText = 'Simpan Daftar Kehadiran';
@@ -449,28 +482,42 @@ export function renderHTML(lembagaList: string[]) {
     }
 
     function updateDashboard(rows) {
-      // Hitung berapa dari 18 lembaga yang sudah hadir
-      let hadirCount = 0;
+      let lengkapCount = 0;
       const gridHTML = MASTER_18_LEMBAGA.map((lembaga) => {
-        const pesertaLembaga = rows.filter((r) => r.asal_instansi === lembaga);
-        const isHadir = pesertaLembaga.length > 0;
-        if (isHadir) hadirCount++;
+        const peserta = rows.filter((r) => r.asal_instansi === lembaga);
+        const hasKamad = peserta.some((p) => p.jabatan === 'Kepala Madrasah');
+        const hasWaka = peserta.some((p) => p.jabatan === 'Waka Kurikulum');
+        const hasOps = peserta.some((p) => p.jabatan === 'Operator Madrasah');
+        const total = peserta.length;
+        if (total === 3) lengkapCount++;
+
+        let cardStyle = 'bg-white/40 text-slate-500 border-slate-300/60';
+        if (total === 3) cardStyle = 'bg-emerald-600 text-white border-emerald-700 shadow-sm';
+        else if (total > 0) cardStyle = 'bg-emerald-100/80 text-emerald-950 border-emerald-400';
+
         return \`
-          <div class="p-2.5 rounded-xl border transition-all \${
-            isHadir
-              ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
-              : 'bg-white/40 text-slate-500 border-slate-300/60'
-          }">
+          <div class="p-2.5 rounded-xl border transition-all \${cardStyle}">
             <div class="font-bold truncate" title="\${lembaga}">\${lembaga}</div>
-            <div class="text-[11px] mt-0.5 opacity-90">\${isHadir ? '✓ ' + pesertaLembaga.length + ' Hadir' : 'Belum hadir'}</div>
+            <div class="flex justify-between items-center mt-1.5 text-[11px] font-semibold">
+              <span>\${total}/3 Utusan</span>
+              <span class="tracking-wider">
+                \${hasKamad ? 'K✓' : 'K·'} \${hasWaka ? 'W✓' : 'W·'} \${hasOps ? 'O✓' : 'O·'}
+              </span>
+            </div>
           </div>
         \`;
       }).join('');
 
       document.getElementById('grid-18-lembaga').innerHTML = gridHTML;
-      document.getElementById('stat-lembaga').innerText = hadirCount;
-      document.getElementById('stat-total').innerText = rows.length;
-      document.getElementById('stat-penilai').innerText = rows.filter((r) => r.jabatan.includes('Penilai')).length;
+      document.getElementById('stat-lengkap').innerText = lengkapCount;
+
+      const utusan18 = rows.filter((r) => MASTER_18_LEMBAGA.includes(r.asal_instansi));
+      document.getElementById('stat-total').innerText = utusan18.length;
+
+      const kCount = utusan18.filter((r) => r.jabatan === 'Kepala Madrasah').length;
+      const wCount = utusan18.filter((r) => r.jabatan === 'Waka Kurikulum').length;
+      const oCount = utusan18.filter((r) => r.jabatan === 'Operator Madrasah').length;
+      document.getElementById('stat-rincian').innerText = \`\${kCount} / \${wCount} / \${oCount}\`;
 
       renderTable(rows);
     }
@@ -489,12 +536,9 @@ export function renderHTML(lembagaList: string[]) {
       tbody.innerHTML = rows.map((r, i) => \`
         <tr class="hover:bg-emerald-500/5">
           <td class="py-2.5 px-2 text-center font-medium">\${i + 1}</td>
-          <td class="py-2.5 px-2">
-            <div class="font-bold text-slate-800">\${r.nama}</div>
-            <div class="text-xs text-slate-500">\${r.nip_nuptk || '-'}</div>
-          </td>
+          <td class="py-2.5 px-2 font-semibold text-emerald-900">\${r.asal_instansi}</td>
+          <td class="py-2.5 px-2 font-bold text-slate-800">\${r.nama}</td>
           <td class="py-2.5 px-2">\${r.jabatan}</td>
-          <td class="py-2.5 px-2 font-medium text-emerald-900">\${r.asal_instansi}</td>
           <td class="py-2.5 px-2 text-center">
             <img src="\${r.ttd_base64}" class="h-10 mx-auto object-contain" />
           </td>
@@ -511,6 +555,7 @@ export function renderHTML(lembagaList: string[]) {
         method: 'DELETE',
         headers: { 'x-admin-pin': currentPin }
       });
+      await initData();
       loginAdmin();
     }
 
@@ -536,14 +581,14 @@ export function renderHTML(lembagaList: string[]) {
       if (res.ok) {
         if (payload.new_pin) currentPin = payload.new_pin;
         alert('Pengaturan berhasil diperbarui!');
-        loadSettings();
+        initData();
       }
     }
 
     function exportCSV() {
-      let csv = 'No,Nama,NIP/NUPTK,Jabatan,Asal Lembaga,No HP,Waktu Hadir\\n';
+      let csv = 'No,Asal Lembaga,Nama Lengkap,Jabatan Utusan,Waktu Hadir\\n';
       attendanceCache.forEach((r, i) => {
-        csv += \`\${i+1},"\${r.nama}","\${r.nip_nuptk}","\${r.jabatan}","\${r.asal_instansi}","\${r.no_hp}","\${r.waktu_hadir}"\\n\`;
+        csv += \`\${i+1},"\${r.asal_instansi}","\${r.nama}","\${r.jabatan}","\${r.waktu_hadir}"\\n\`;
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
