@@ -82,7 +82,6 @@ export function renderHTML(
       table { width: 100% !important; border-collapse: collapse !important; border-radius: 0 !important; }
       table, th, td { border: 1px solid #334155 !important; }
     }
-
   </style>
 </head>
 <body class="p-4 md:p-8">
@@ -198,7 +197,7 @@ export function renderHTML(
 
       <!-- Konten Utama Admin -->
       <div id="admin-panel" class="hidden space-y-6">
-        <!-- Kop Surat Resmi (Print/PDF) -->
+        <!-- Kop Surat Resmi (Hanya 1 Blok untuk Print/PDF) -->
         <div class="print-only mb-5">
           <!-- Bagian Atas Kop (Di Atas Garis) -->
           <div class="flex items-center justify-center gap-4 border-b-4 border-double border-slate-900 pb-3">
@@ -212,12 +211,6 @@ export function renderHTML(
 
           <!-- Judul Dokumen & Tanggal (Di Bawah Garis) -->
           <div class="text-center mt-4">
-            <div class="text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
-            <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
-          </div>
-        </div>
-
-          <div class="text-center mt-3">
             <div class="text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
             <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
           </div>
@@ -375,7 +368,6 @@ export function renderHTML(
             return r > 225 && g > 225 && b > 225;
           };
 
-          // Mulai flood-fill dari 4 sisi tepi gambar agar area dalam logo tetap terjaga
           for (let x = 0; x < w; x++) {
             queue.push(x, (h - 1) * w + x);
           }
@@ -390,7 +382,7 @@ export function renderHTML(
 
             const pxIdx = pos * 4;
             if (isNearWhite(pxIdx)) {
-              data[pxIdx + 3] = 0; // Jadikan transparan
+              data[pxIdx + 3] = 0;
               const x = pos % w;
               const y = Math.floor(pos / w);
               if (x > 0) queue.push(pos - 1);
