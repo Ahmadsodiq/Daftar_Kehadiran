@@ -78,9 +78,11 @@ export function renderHTML(
       .no-print { display: none !important; }
       .print-only { display: block !important; }
       body { background: white !important; padding: 0 !important; }
-      .neu-card { box-shadow: none !important; border: none !important; background: white !important; padding: 0 !important; }
+      .neu-card { box-shadow: none !important; border: none !important; background: white !important; padding: 0 !important; border-radius: 0 !important; }
+      table { width: 100% !important; border-collapse: collapse !important; border-radius: 0 !important; }
       table, th, td { border: 1px solid #334155 !important; }
     }
+
   </style>
 </head>
 <body class="p-4 md:p-8">
@@ -197,15 +199,24 @@ export function renderHTML(
       <!-- Konten Utama Admin -->
       <div id="admin-panel" class="hidden space-y-6">
         <!-- Kop Surat Resmi (Print/PDF) -->
-        <div class="print-only border-b-4 border-double border-slate-900 pb-3 mb-4">
-          <div class="flex items-center justify-center gap-4">
+        <div class="print-only mb-5">
+          <!-- Bagian Atas Kop (Di Atas Garis) -->
+          <div class="flex items-center justify-center gap-4 border-b-4 border-double border-slate-900 pb-3">
             <img id="print-logo" src="" alt="Logo KKM" class="hidden w-16 h-16 object-contain" />
             <div class="text-center">
-              <h2 class="text-base font-bold uppercase">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
-              <h3 id="print-penyelenggara" class="text-lg font-bold uppercase">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</h3>
-              <p id="print-alamat" class="text-xs">Jalan Merak Nomor 11 Jember 68116; Telepon (0331) 482926</p>
+              <h2 class="text-base font-bold uppercase leading-snug">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
+              <h3 id="print-penyelenggara" class="text-lg font-bold uppercase leading-snug">KELOMPOK KERJA MADRASAH TSANAWIYAH NEGERI 2 JEMBER</h3>
+              <p id="print-alamat" class="text-xs mt-0.5">Jalan Merak Nomor 11 Jember 68116; Telepon (0331) 482926</p>
             </div>
           </div>
+
+          <!-- Judul Dokumen & Tanggal (Di Bawah Garis) -->
+          <div class="text-center mt-4">
+            <div class="text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
+            <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
+          </div>
+        </div>
+
           <div class="text-center mt-3">
             <div class="text-sm font-bold underline uppercase" id="print-kegiatan">DAFTAR HADIR PKKM TAHUNAN SE-KKM MTsN 2 JEMBER</div>
             <div class="text-xs mt-1">Tanggal: <span id="print-tanggal">-</span></div>
