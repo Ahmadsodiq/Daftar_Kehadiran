@@ -7,140 +7,206 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-export const DAFTAR_18_LEMBAGA = [
-  "1. MTs Al Kawtsar",
-  "2. MTs Al Hidayah",
-  "3. MTs Al Azhar",
-  "4. MTs Al Alawiyah",
-  "5. MTs Al Hakam",
-  "6. MTs Al Qodiri",
-  "7. MTs Bustanul Ulum",
-  "8. MTs Bahrul Ulum",
-  "9. MTs Fathurrahman",
-  "10. MTs Darunnajah",
-  "11. MTs Kholid Bin Walid",
-  "12. MTs Miftahus Sa'adah",
-  "13. MTs Masyitoh",
-  "14. MTs Nurul Falah",
-  "15. MTs Nurul Yaqin",
-  "16. MTs Sunan Ampel",
-  "17. MTs Raudlatul Ulum",
-  "18. MTs Unggulan Nuris"
-];
+// Helper: Ambil Acara Aktif
+async function getActiveEvent(db: D1Database) {
+  const cfg: any = await db.prepare('SELECT active_event_id FROM global_config WHERE id = 1').first();
+  const activeId = cfg?.active_event_id || 1;
+  let event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(activeId).first();
+  if (!event) {
+    event = await db.prepare('SELECT * FROM events ORDER BY id ASC LIMIT 1').first();
+  }
+  return event;
+}
 
-export const JABATAN_UTUSAN = [
-  "Kepala Madrasah",
-  "Waka Kurikulum",
-  "Operator Madrasah"
-];
-
-export const JABATAN_PENGAWAS = [
-  "Penilai 1",
-  "Penilai 2"
-];
-
+// Halaman Utama
 app.get('/', (c) => {
-  return c.html(renderHTML(DAFTAR_18_LEMBAGA, JABATAN_UTUSAN, JABATAN_PENGAWAS));
+  return c.html(renderHTML());
 });
 
-// Ambil Info Kegiatan & Logo
-app.get('/api/settings', async (c) => {
-  const settings = await c.env.DB.prepare(
-    'SELECT nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, logo_base64 FROM settings WHERE id = 1'
-  ).first();
-  return c.json(settings);
+// API Publik: Ambil Konfigurasi Acara Aktif
+app.get('/api/active-event', async (c) => {
+  const event = await getActiveEvent(c.env.DB);
+  return c.json(event);
 });
 
-// Cek Jabatan yang sudah terisi per Lembaga / Pengawas
-app.get('/api/slots', async (c) => {
+// API Publik: Simpan Kehadiran Pengunjung
+app.post('/api/attendance', async (c) => {
+  const body = await c.req.json();
+  const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
+
+  if (!event_id || !nama) {
+    return c.json({ error: 'Nama peserta wajib diisi.' }, 400);
+  }
+
+  const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
+  if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  if (event.show_ttd && !ttd_base64) {
+    return c.json({ error: 'Tanda tangan digital wajib diisi.' }, 400);
+  }
+  if (event.show_selfie && !selfie_base64) {
+    return c.json({ error: 'Foto wajah (selfie) wajib diambil.' }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO attendances (event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      event_id,
+      nama.trim(),
+      instansi || '-',
+      jabatan || '-',
+      nip || '-',
+      phone || '-',
+      ttd_base64 || '',
+      selfie_base64 || '',
+      distance_meters !== undefined ? distance_meters : null
+    )
+    .run();
+
+  return c.json({ success: true });
+});
+
+// Middleware cek PIN Admin
+async function verifyPin(c: any) {
+  const pin = c.req.header('x-admin-pin');
+  const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
+  return cfg && cfg.admin_pin === pin;
+}
+
+// Admin: Login & Muat Semua Acara + Data Kehadiran
+app.post('/api/admin/init', async (c) => {
+  const { pin } = await c.req.json();
+  const cfg: any = await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first();
+
+  if (!cfg || cfg.admin_pin !== pin) {
+    return c.json({ error: 'PIN Admin salah!' }, 401);
+  }
+
+  const { results: events } = await c.env.DB.prepare('SELECT * FROM events ORDER BY id DESC').all();
+  const targetEventId = cfg.active_event_id || (events[0] as any)?.id || 1;
+  const { results: attendances } = await c.env.DB.prepare(
+    'SELECT * FROM attendances WHERE event_id = ? ORDER BY id ASC'
+  )
+    .bind(targetEventId)
+    .all();
+
+  return c.json({
+    active_event_id: targetEventId,
+    events,
+    attendances
+  });
+});
+
+// Admin: Ambil Kehadiran Berdasarkan Event ID tertentu
+app.get('/api/admin/attendances/:eventId', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const eventId = c.req.param('eventId');
   const { results } = await c.env.DB.prepare(
-    'SELECT asal_instansi, jabatan, nama FROM attendance'
-  ).all();
+    'SELECT * FROM attendances WHERE event_id = ? ORDER BY id ASC'
+  )
+    .bind(eventId)
+    .all();
   return c.json(results);
 });
 
-// Simpan Kehadiran Pengunjung
-app.post('/api/attendance', async (c) => {
-  const body = await c.req.json();
-  const { asal_instansi, nama, jabatan, ttd_base64 } = body;
+// Admin: Buat Acara Baru (Clone / Template)
+app.post('/api/admin/events', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const { title, organizer, event_date, location_name } = await c.req.json();
 
-  if (!asal_instansi || !nama || !jabatan || !ttd_base64) {
-    return c.json({ error: 'Semua kolom wajib diisi dan ditandatangani.' }, 400);
-  }
-
-  const isSlotLocked =
-    DAFTAR_18_LEMBAGA.includes(asal_instansi) ||
-    asal_instansi === 'Pengawas Madrasah (Tim Penilai)';
-
-  if (isSlotLocked) {
-    const existing = await c.env.DB.prepare(
-      'SELECT nama FROM attendance WHERE asal_instansi = ? AND jabatan = ?'
-    )
-      .bind(asal_instansi, jabatan)
-      .first();
-
-    if (existing) {
-      return c.json(
-        { error: `Jabatan ${jabatan} (${asal_instansi}) sudah diisi oleh ${existing.nama}.` },
-        409
-      );
-    }
-  }
-
-  await c.env.DB.prepare(
-    `INSERT INTO attendance (asal_instansi, nama, jabatan, ttd_base64) VALUES (?, ?, ?, ?)`
-  )
-    .bind(asal_instansi, nama.trim(), jabatan, ttd_base64)
-    .run();
-
-  return c.json({ success: true });
-});
-
-// Admin: Ambil Data & Pengaturan
-app.post('/api/admin/data', async (c) => {
-  const { pin } = await c.req.json();
-  const settings: any = await c.env.DB.prepare('SELECT * FROM settings WHERE id = 1').first();
-
-  if (!settings || settings.admin_pin !== pin) {
-    return c.json({ error: 'PIN Admin salah' }, 401);
-  }
-
-  const { results } = await c.env.DB.prepare('SELECT * FROM attendance ORDER BY id ASC').all();
-  return c.json({ settings, attendance: results });
-});
-
-// Admin: Hapus Data Peserta
-app.delete('/api/admin/attendance/:id', async (c) => {
-  const pin = c.req.header('x-admin-pin');
-  const settings: any = await c.env.DB.prepare('SELECT admin_pin FROM settings WHERE id = 1').first();
-  if (!settings || settings.admin_pin !== pin) return c.json({ error: 'Unauthorized' }, 401);
-
-  const id = c.req.param('id');
-  await c.env.DB.prepare('DELETE FROM attendance WHERE id = ?').bind(id).run();
-  return c.json({ success: true });
-});
-
-// Admin: Update Pengaturan Acara & Logo PNG Transparan
-app.put('/api/admin/settings', async (c) => {
-  const pin = c.req.header('x-admin-pin');
-  const settings: any = await c.env.DB.prepare('SELECT admin_pin FROM settings WHERE id = 1').first();
-  if (!settings || settings.admin_pin !== pin) return c.json({ error: 'Unauthorized' }, 401);
-
-  const { nama_kegiatan, penyelenggara, alamat_kop, tanggal, tempat, new_pin, logo_base64 } = await c.req.json();
-  await c.env.DB.prepare(
-    `UPDATE settings SET nama_kegiatan = ?, penyelenggara = ?, alamat_kop = ?, tanggal = ?, tempat = ?, admin_pin = ?, logo_base64 = ? WHERE id = 1`
+  const res = await c.env.DB.prepare(
+    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled)
+     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0)`
   )
     .bind(
-      nama_kegiatan,
-      penyelenggara,
-      alamat_kop,
-      tanggal,
-      tempat,
-      new_pin || pin,
-      logo_base64 !== undefined ? logo_base64 : settings.logo_base64
+      title || 'Kegiatan Baru',
+      organizer || 'MTs. "UNGGULAN" Al-Qodiri I Jember',
+      event_date || new Date().toISOString().slice(0, 10),
+      location_name || 'Aula Madrasah'
     )
     .run();
 
+  const newId = res.meta.last_row_id;
+  await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1').bind(newId).run();
+  return c.json({ success: true, id: newId });
+});
+
+// Admin: Set Acara Aktif (Ditampilkan ke Pengunjung)
+app.put('/api/admin/active-event/:id', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1').bind(id).run();
+  return c.json({ success: true });
+});
+
+// Admin: Simpan Kustomisasi Acara (WordPress Customizer)
+app.put('/api/admin/events/:id', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  const b = await c.req.json();
+
+  await c.env.DB.prepare(
+    `UPDATE events SET 
+      title = ?, organizer = ?, kop_header_top = ?, kop_address = ?,
+      event_date = ?, location_name = ?, theme_color = ?, logo_base64 = ?,
+      instansi_mode = ?, instansi_label = ?, instansi_options = ?,
+      jabatan_mode = ?, jabatan_label = ?, jabatan_options = ?,
+      show_nip = ?, show_phone = ?, show_ttd = ?, show_selfie = ?,
+      gps_enabled = ?, gps_lat = ?, gps_lng = ?, gps_radius_meters = ?
+     WHERE id = ?`
+  )
+    .bind(
+      b.title,
+      b.organizer,
+      b.kop_header_top,
+      b.kop_address,
+      b.event_date,
+      b.location_name,
+      b.theme_color || 'emerald',
+      b.logo_base64 || '',
+      b.instansi_mode,
+      b.instansi_label,
+      b.instansi_options,
+      b.jabatan_mode,
+      b.jabatan_label,
+      b.jabatan_options,
+      b.show_nip ? 1 : 0,
+      b.show_phone ? 1 : 0,
+      b.show_ttd ? 1 : 0,
+      b.show_selfie ? 1 : 0,
+      b.gps_enabled ? 1 : 0,
+      Number(b.gps_lat) || 0,
+      Number(b.gps_lng) || 0,
+      Number(b.gps_radius_meters) || 100,
+      id
+    )
+    .run();
+
+  if (b.new_pin && b.new_pin.trim().length >= 4) {
+    await c.env.DB.prepare('UPDATE global_config SET admin_pin = ? WHERE id = 1')
+      .bind(b.new_pin.trim())
+      .run();
+  }
+
+  return c.json({ success: true });
+});
+
+// Admin: Hapus Acara
+app.delete('/api/admin/events/:id', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare('DELETE FROM attendances WHERE event_id = ?').bind(id).run();
+  await c.env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+  return c.json({ success: true });
+});
+
+// Admin: Hapus 1 Baris Kehadiran
+app.delete('/api/admin/attendance/:id', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  await c.env.DB.prepare('DELETE FROM attendances WHERE id = ?').bind(id).run();
   return c.json({ success: true });
 });
 
