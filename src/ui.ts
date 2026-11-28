@@ -184,13 +184,25 @@ export function renderHTML() {
     <!-- ================= VIEW 1: DASHBOARD PENGUNJUNG ================= -->
     <main id="view-pengunjung" class="fade-slide max-w-2xl mx-auto">
       
-      <!-- Pemilih 2 Event Aktif Bersamaan (Muncul Otomatis Jika Admin Mengaktifkan 2 Event) -->
+      <!-- Pemilih 2 Event Aktif Bersamaan -->
       <div id="dual-event-switcher" class="hidden neu-card p-4 mb-6">
         <p class="text-xs font-bold text-slate-600 mb-2.5 text-center">📌 Terdapat 2 Kegiatan Aktif Hari Ini — Pilih Kegiatan yang Anda Ikuti:</p>
         <div id="dual-event-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
 
-      <div class="neu-card p-6 md:p-8">
+      <!-- Layar Pemberitahuan Saat Event Dinonaktifkan / Belum Ada Sesi Dibuka -->
+      <div id="event-closed-box" class="hidden neu-card p-8 text-center space-y-3">
+        <div class="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto text-3xl font-bold">
+          ⛔
+        </div>
+        <h2 id="closed-title" class="text-xl font-bold text-slate-800">Daftar Hadir Ditutup / Nonaktif</h2>
+        <p id="closed-desc" class="text-sm text-slate-600 max-w-md mx-auto">
+          Sesi pengisian daftar hadir untuk kegiatan ini telah dinonaktifkan oleh panitia atau belum dibuka.
+        </p>
+      </div>
+
+      <!-- Kartu Formulir Kehadiran -->
+      <div id="visitor-form-card" class="neu-card p-6 md:p-8">
         <div class="flex flex-wrap gap-4 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-date" class="text-slate-800">-</strong></div>
           <div>📍 Tempat: <strong id="info-location" class="text-slate-800">-</strong></div>
@@ -281,7 +293,7 @@ export function renderHTML() {
           🔒
         </div>
         <h2 class="text-xl font-bold text-slate-800 mb-1">Panel Kontrol Admin</h2>
-        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, 2 event aktif, QR Code, dan mode kiosk</p>
+        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, status aktif/nonaktif event, QR Code, dan mode kiosk</p>
         <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
         <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
@@ -339,7 +351,7 @@ export function renderHTML() {
               <p id="stat-total" class="text-3xl font-bold accent-text mt-1">0</p>
             </div>
             <div class="neu-card p-4 text-center">
-              <p class="text-xs text-slate-500 mb-2">Penempatan di Halaman Pengunjung (Bisa 2 Event)</p>
+              <p class="text-xs text-slate-500 mb-2">Status & Slot Event di Pengunjung</p>
               <div id="active-status-area" class="space-y-1.5"></div>
             </div>
             <div class="neu-card p-4 flex flex-col justify-center gap-2">
@@ -381,12 +393,24 @@ export function renderHTML() {
           <div class="neu-card p-6 space-y-6">
             <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
               <div>
-                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Modul & Pengesahan Cetak</h3>
+                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Modul & Status Event</h3>
                 <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
               </div>
               <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
                 🗑️ Hapus Acara Ini
               </button>
+            </div>
+
+            <!-- Sakelar Utama Status Event (Aktif / Nonaktif) -->
+            <div class="p-4 rounded-2xl bg-white/60 border border-emerald-600/20 flex justify-between items-center">
+              <div>
+                <div class="font-bold text-sm text-slate-800">🟢 Status Event Aktif (Buka Formulir Kehadiran)</div>
+                <div class="text-xs text-slate-500">Matikan sakelar ini untuk menonaktifkan / menutup daftar hadir acara ini secara penuh.</div>
+              </div>
+              <label class="wp-switch">
+                <input type="checkbox" id="tog-event-active" />
+                <span class="wp-slider"></span>
+              </label>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
@@ -655,7 +679,7 @@ export function renderHTML() {
   <script>
     let publicActiveEvents = [];
     let activeEvent = null;
-    let primarySlotId = 1;
+    let primarySlotId = null;
     let secondarySlotId = null;
 
     let currentPin = '';
@@ -802,7 +826,7 @@ export function renderHTML() {
       link.click();
     }
 
-    // ================= INISIALISASI PENGUNJUNG (MENDUKUNG 2 EVENT) =================
+    // ================= INISIALISASI PENGUNJUNG (MENDUKUNG 2 EVENT & STATUS NONAKTIF) =================
     async function loadPublicEvents(overrideEventId) {
       applyKioskState();
       const params = new URLSearchParams(window.location.search);
@@ -817,11 +841,24 @@ export function renderHTML() {
       secondarySlotId = data.secondary_id;
       activeEvent = data.selected_event;
 
-      if (!activeEvent) return;
-
-      // Render Pemilih 2 Event Jika Terdapat 2 Event Aktif Bersamaan
       const dualBox = document.getElementById('dual-event-switcher');
       const dualBtns = document.getElementById('dual-event-buttons');
+      const closedBox = document.getElementById('event-closed-box');
+      const formCard = document.getElementById('visitor-form-card');
+
+      // Kasus 1: Tidak ada event aktif sama sekali di halaman depan
+      if (!activeEvent) {
+        dualBox.classList.add('hidden');
+        formCard.classList.add('hidden');
+        closedBox.classList.remove('hidden');
+        document.getElementById('header-title').innerText = 'E-Presensi Digital';
+        document.getElementById('header-organizer').innerText = 'Belum Ada Sesi Kegiatan Dibuka';
+        document.getElementById('closed-title').innerText = 'Belum Ada Sesi Daftar Hadir Aktif';
+        document.getElementById('closed-desc').innerText = 'Saat ini seluruh sesi daftar hadir sedang dinonaktifkan atau belum dibuka oleh panitia.';
+        return;
+      }
+
+      // Render Pemilih 2 Event Jika Terdapat 2 Event Aktif Bersamaan
       if (publicActiveEvents.length > 1) {
         dualBox.classList.remove('hidden');
         dualBtns.innerHTML = publicActiveEvents.map((ev, idx) => {
@@ -845,6 +882,31 @@ export function renderHTML() {
         dualBox.classList.add('hidden');
       }
 
+      // Update Header
+      document.body.setAttribute('data-theme', activeEvent.theme_color || 'emerald');
+      document.getElementById('header-title').innerText = activeEvent.title;
+      document.getElementById('header-organizer').innerText = activeEvent.organizer;
+
+      const hLogo = document.getElementById('header-logo');
+      if (activeEvent.logo_base64) {
+        hLogo.src = activeEvent.logo_base64;
+        hLogo.classList.remove('hidden');
+      } else {
+        hLogo.classList.add('hidden');
+      }
+
+      // Kasus 2: Event spesifik diakses lewat URL/QR, tetapi statusnya NONAKTIF (is_active == 0)
+      if (!activeEvent.is_active) {
+        formCard.classList.add('hidden');
+        closedBox.classList.remove('hidden');
+        document.getElementById('closed-title').innerText = 'Daftar Hadir Kegiatan Ini Telah Ditutup';
+        document.getElementById('closed-desc').innerText = 'Pengisian presensi untuk "' + activeEvent.title + '" telah dinonaktifkan oleh panitia.';
+        return;
+      }
+
+      // Kasus 3: Event Aktif -> Tampilkan Form Normal
+      closedBox.classList.add('hidden');
+      formCard.classList.remove('hidden');
       applySelectedEventToForm(activeEvent);
     }
 
@@ -856,19 +918,8 @@ export function renderHTML() {
     }
 
     function applySelectedEventToForm(ev) {
-      document.body.setAttribute('data-theme', ev.theme_color || 'emerald');
-      document.getElementById('header-title').innerText = ev.title;
-      document.getElementById('header-organizer').innerText = ev.organizer;
       document.getElementById('info-date').innerText = ev.event_date;
       document.getElementById('info-location').innerText = ev.location_name;
-
-      const hLogo = document.getElementById('header-logo');
-      if (ev.logo_base64) {
-        hLogo.src = ev.logo_base64;
-        hLogo.classList.remove('hidden');
-      } else {
-        hLogo.classList.add('hidden');
-      }
 
       const wrapInst = document.getElementById('wrap-instansi');
       const contInst = document.getElementById('input-instansi-container');
@@ -1075,6 +1126,9 @@ export function renderHTML() {
     // ================= SUBMIT KEHADIRAN =================
     document.getElementById('form-absensi').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!activeEvent || !activeEvent.is_active) {
+        return alert('Daftar hadir untuk acara ini sudah dinonaktifkan.');
+      }
       if (activeEvent.gps_enabled && !isLocationValid) {
         return alert('Anda berada di luar radius lokasi acara.');
       }
@@ -1147,7 +1201,7 @@ export function renderHTML() {
       }
     }
 
-    // ================= DASHBOARD ADMIN & DUAL-EVENT SLOTS =================
+    // ================= DASHBOARD ADMIN & NONAKTIF EVENT =================
     async function loginAdmin() {
       const pin = document.getElementById('admin-pin-input').value;
       const res = await fetch('/api/admin/init', {
@@ -1162,7 +1216,7 @@ export function renderHTML() {
       allEvents = data.events;
       primarySlotId = data.active_event_id;
       secondarySlotId = data.second_active_event_id;
-      if (!managedEventId) managedEventId = primarySlotId;
+      if (!managedEventId) managedEventId = primarySlotId || allEvents[0]?.id || 1;
       currentAttendances = data.attendances;
 
       document.getElementById('admin-login-box').classList.add('hidden');
@@ -1176,7 +1230,8 @@ export function renderHTML() {
       const sel = document.getElementById('admin-event-selector');
       sel.innerHTML = allEvents.map(ev => {
         let tag = '';
-        if (ev.id === primarySlotId) tag = ' [EVENT 1 AKTIF]';
+        if (!ev.is_active) tag = ' [NONAKTIF]';
+        else if (ev.id === primarySlotId) tag = ' [EVENT 1 AKTIF]';
         else if (ev.id === secondarySlotId) tag = ' [EVENT 2 AKTIF]';
         return \`<option value="\${ev.id}" \${ev.id === managedEventId ? 'selected' : ''}>\${ev.title}\${tag}</option>\`;
       }).join('');
@@ -1195,28 +1250,45 @@ export function renderHTML() {
       const ev = allEvents.find(e => e.id === eventId);
       if (!ev) return;
 
-      // Render Kontrol Slot Event 1 & Event 2
+      // Render Kontrol Status Aktif/Nonaktif & Slot Event 1 / Event 2
       const statusArea = document.getElementById('active-status-area');
-      const isSlot1 = ev.id === primarySlotId;
-      const isSlot2 = ev.id === secondarySlotId;
+      const isSlot1 = ev.id === primarySlotId && ev.is_active;
+      const isSlot2 = ev.id === secondarySlotId && ev.is_active;
 
       let slotHTML = '';
-      if (isSlot1) {
-        slotHTML += '<div class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">● Aktif sebagai Event 1 (Utama)</div>';
+      if (!ev.is_active) {
+        slotHTML += \`
+          <div class="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800">⛔ Event Nonaktif (Ditutup)</div>
+          <button onclick="toggleEventActiveStatus(\${ev.id}, true)" class="neu-btn w-full py-1.5 text-xs font-bold accent-text mt-1.5">
+            ✅ Aktifkan Kembali Event Ini
+          </button>
+        \`;
       } else {
-        slotHTML += \`<button onclick="setEventSlot(1, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold accent-text">Jadikan Event 1 (Utama)</button>\`;
-      }
+        if (isSlot1) {
+          slotHTML += \`<div class="flex items-center justify-center gap-1.5">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">● Event 1 (Utama)</span>
+            <button onclick="setEventSlot(1, null)" class="text-[11px] text-rose-600 font-bold underline">Lepas</button>
+          </div>\`;
+        } else {
+          slotHTML += \`<button onclick="setEventSlot(1, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold accent-text">Pasang sebagai Event 1</button>\`;
+        }
 
-      if (isSlot2) {
-        slotHTML += \`<div class="flex items-center justify-center gap-1.5 mt-1.5">
-          <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-600 text-white">● Aktif sebagai Event 2</span>
-          <button onclick="setEventSlot(2, null)" class="text-[11px] text-rose-600 font-bold underline">Matikan</button>
-        </div>\`;
-      } else if (!isSlot1) {
-        slotHTML += \`<button onclick="setEventSlot(2, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold text-teal-800 mt-1.5">+ Tampilkan Juga sebagai Event 2</button>\`;
+        if (isSlot2) {
+          slotHTML += \`<div class="flex items-center justify-center gap-1.5 mt-1.5">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-600 text-white">● Event 2</span>
+            <button onclick="setEventSlot(2, null)" class="text-[11px] text-rose-600 font-bold underline">Lepas</button>
+          </div>\`;
+        } else if (!isSlot1) {
+          slotHTML += \`<button onclick="setEventSlot(2, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold text-teal-800 mt-1.5">+ Pasang sebagai Event 2</button>\`;
+        }
+
+        slotHTML += \`<button onclick="toggleEventActiveStatus(\${ev.id}, false)" class="neu-btn w-full py-1.5 text-xs font-bold text-rose-700 mt-1.5">
+          ⛔ Nonaktifkan / Tutup Event
+        </button>\`;
       }
       statusArea.innerHTML = slotHTML;
 
+      document.getElementById('tog-event-active').checked = !!ev.is_active;
       document.getElementById('cust-title').value = ev.title;
       document.getElementById('cust-organizer').value = ev.organizer;
       document.getElementById('cust-kop-top').value = ev.kop_header_top || '';
@@ -1307,6 +1379,30 @@ export function renderHTML() {
       renderFilteredTable();
     }
 
+    async function toggleEventActiveStatus(id, isActive) {
+      const msg = isActive
+        ? 'Aktifkan kembali event ini?'
+        : 'Nonaktifkan event ini? Pengunjung tidak akan bisa mengisi daftar hadir untuk event ini.';
+      if (!confirm(msg)) return;
+
+      await fetch('/api/admin/events/' + id + '/toggle-active', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        body: JSON.stringify({ is_active: isActive })
+      });
+
+      const ev = allEvents.find(e => e.id === id);
+      if (ev) ev.is_active = isActive ? 1 : 0;
+      if (!isActive) {
+        if (primarySlotId === id) primarySlotId = null;
+        if (secondarySlotId === id) secondarySlotId = null;
+      }
+
+      await loadPublicEvents();
+      renderEventSelector();
+      loadEventIntoAdminUI(managedEventId, currentAttendances);
+    }
+
     async function setEventSlot(slot, eventId) {
       await fetch('/api/admin/active-slots', {
         method: 'PUT',
@@ -1315,6 +1411,10 @@ export function renderHTML() {
       });
       if (slot === 1) primarySlotId = eventId;
       if (slot === 2) secondarySlotId = eventId;
+      if (eventId) {
+        const ev = allEvents.find(e => e.id === eventId);
+        if (ev) ev.is_active = 1;
+      }
       await loadPublicEvents();
       renderEventSelector();
       loadEventIntoAdminUI(managedEventId, currentAttendances);
@@ -1432,7 +1532,6 @@ export function renderHTML() {
       if (res.ok) {
         const created = await res.json();
         managedEventId = created.id;
-        // Otomatis pasangkan ke Slot Event 2 jika Slot 2 masih kosong
         if (!secondarySlotId) {
           await setEventSlot(2, created.id);
         }
@@ -1508,6 +1607,7 @@ export function renderHTML() {
 
     async function saveEventCustomization() {
       const payload = {
+        is_active: document.getElementById('tog-event-active').checked,
         title: document.getElementById('cust-title').value,
         organizer: document.getElementById('cust-organizer').value,
         kop_header_top: document.getElementById('cust-kop-top').value,
