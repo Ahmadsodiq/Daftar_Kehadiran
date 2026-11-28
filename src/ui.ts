@@ -147,7 +147,7 @@ export function renderHTML() {
 <body class="p-4 md:p-8" data-theme="emerald">
   <div class="max-w-5xl mx-auto">
     
-    <!-- Header Dinamis Menyesuaikan Acara -->
+    <!-- Header Dinamis -->
     <header class="neu-card p-6 mb-8 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
       <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img id="header-logo" src="" alt="Logo Acara" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
@@ -165,7 +165,6 @@ export function renderHTML() {
         </div>
       </div>
 
-      <!-- Navigasi Normal (Disembunyikan saat Mode Kiosk Terkunci) -->
       <div id="normal-nav-tabs" class="neu-inset p-1.5 flex gap-2 shrink-0">
         <button id="tab-pengunjung" onclick="switchView('pengunjung')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent">
           Form Pengunjung
@@ -175,7 +174,6 @@ export function renderHTML() {
         </button>
       </div>
 
-      <!-- Tombol Buka Kunci Kiosk (Muncul Hanya Saat Kiosk Terkunci) -->
       <div id="kiosk-unlock-bar" class="hidden shrink-0">
         <button onclick="openUnlockKioskModal()" class="neu-btn px-4 py-2.5 text-xs font-bold text-slate-700 flex items-center gap-1.5">
           🔓 Buka Kunci Kiosk
@@ -186,13 +184,11 @@ export function renderHTML() {
     <!-- ================= VIEW 1: DASHBOARD PENGUNJUNG ================= -->
     <main id="view-pengunjung" class="fade-slide max-w-2xl mx-auto">
       <div class="neu-card p-6 md:p-8">
-        <!-- Info Tanggal & Tempat -->
         <div class="flex flex-wrap gap-4 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-date" class="text-slate-800">-</strong></div>
           <div>📍 Tempat: <strong id="info-location" class="text-slate-800">-</strong></div>
         </div>
 
-        <!-- Banner Validasi Jarak GPS -->
         <div id="gps-banner" class="hidden mb-6 p-4 rounded-2xl border text-xs">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -206,37 +202,31 @@ export function renderHTML() {
         </div>
 
         <form id="form-absensi" class="space-y-5">
-          <!-- Field 1: Instansi / Lembaga -->
           <div id="wrap-instansi">
             <label id="lbl-instansi" class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga / Instansi *</label>
             <div id="input-instansi-container"></div>
           </div>
 
-          <!-- Field 2: Nama Lengkap -->
           <div>
             <label class="block text-sm font-semibold text-slate-700 mb-2">Nama Lengkap & Gelar *</label>
             <input type="text" id="field-nama" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 3: Jabatan / Peran -->
           <div id="wrap-jabatan">
             <label id="lbl-jabatan" class="block text-sm font-semibold text-slate-700 mb-2">Jabatan *</label>
             <div id="input-jabatan-container"></div>
           </div>
 
-          <!-- Field 4: NIP / NIK -->
           <div id="wrap-nip" class="hidden">
             <label class="block text-sm font-semibold text-slate-700 mb-2">NIP / NUPTK / NIK</label>
             <input type="text" id="field-nip" placeholder="Masukkan nomor identitas" class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 5: Nomor HP / WhatsApp -->
           <div id="wrap-phone" class="hidden">
             <label class="block text-sm font-semibold text-slate-700 mb-2">Nomor WhatsApp / HP</label>
             <input type="tel" id="field-phone" placeholder="08xxxxxxxxxx" class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 6: Live Camera Selfie -->
           <div id="wrap-selfie" class="hidden">
             <div class="flex justify-between items-center mb-2">
               <label class="text-sm font-semibold text-slate-700">Foto Wajah Kehadiran (Selfie Kamera) *</label>
@@ -258,7 +248,6 @@ export function renderHTML() {
             </div>
           </div>
 
-          <!-- Field 7: Tanda Tangan Digital -->
           <div id="wrap-ttd">
             <div class="flex justify-between items-center mb-2">
               <label class="text-sm font-semibold text-slate-700">Tanda Tangan Digital *</label>
@@ -280,7 +269,6 @@ export function renderHTML() {
 
     <!-- ================= VIEW 2: DASHBOARD ADMIN ================= -->
     <section id="view-admin" class="hidden fade-slide">
-      <!-- Login PIN Box -->
       <div id="admin-login-box" class="neu-card p-8 max-w-md mx-auto text-center">
         <div class="w-14 h-14 rounded-2xl accent-badge flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
           🔒
@@ -291,7 +279,6 @@ export function renderHTML() {
         <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
 
-      <!-- Konten Utama Admin -->
       <div id="admin-panel" class="hidden space-y-6">
         
         <!-- Kop Surat Resmi (Hanya muncul saat Print/PDF) -->
@@ -306,6 +293,7 @@ export function renderHTML() {
           </div>
           <div class="text-center mt-4">
             <div class="text-sm font-bold underline uppercase" id="print-title">DAFTAR HADIR KEGIATAN</div>
+            <div id="print-nomor-surat" class="hidden text-xs font-semibold mt-0.5">Nomor: -</div>
             <div class="text-xs mt-1">Tanggal: <span id="print-date">-</span> | Tempat: <span id="print-location">-</span></div>
           </div>
         </div>
@@ -322,7 +310,7 @@ export function renderHTML() {
 
           <div class="flex flex-wrap justify-center gap-2 shrink-0">
             <button onclick="openQRModal()" class="neu-btn px-3.5 py-2 text-xs font-bold text-slate-800">
-              📲 QR Code Acara
+              📲 QR Code
             </button>
             <button onclick="enableKioskMode()" class="neu-btn px-3.5 py-2 text-xs font-bold text-amber-800">
               🔒 Kunci Kiosk
@@ -354,13 +342,30 @@ export function renderHTML() {
           </div>
 
           <div class="neu-card p-6 overflow-x-auto">
-            <h3 class="font-bold text-lg text-slate-800 mb-4 no-print">Daftar Peserta Hadir</h3>
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 no-print">
+              <h3 class="font-bold text-lg text-slate-800">Daftar Peserta Hadir</h3>
+              <input type="text" id="search-attendee" oninput="renderFilteredTable()" placeholder="🔍 Cari nama / lembaga / jabatan..." class="neu-inset px-4 py-2 text-xs w-full sm:w-64" />
+            </div>
+
             <table class="w-full text-left border-collapse text-sm">
               <thead>
                 <tr id="table-head-row" class="border-b-2 border-slate-400/30 text-slate-800 bg-white/40"></tr>
               </thead>
               <tbody id="table-body" class="divide-y divide-slate-300/50"></tbody>
             </table>
+
+            <!-- Blok Pengesahan TTD Resmi (Muncul Saat Cetak / PDF) -->
+            <div id="print-signature-block" class="print-only mt-8">
+              <div class="flex justify-end pr-6">
+                <div class="text-left text-xs leading-relaxed min-w-[220px]">
+                  <div id="print-sign-place-date">Jember, 26 November 2026</div>
+                  <div id="print-sign-title" class="font-semibold">Ketua KKM MTsN 2 Jember,</div>
+                  <div class="h-16"></div>
+                  <div id="print-sign-name" class="font-bold underline uppercase">-</div>
+                  <div id="print-sign-nip">NIP. -</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -369,8 +374,8 @@ export function renderHTML() {
           <div class="neu-card p-6 space-y-6">
             <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
               <div>
-                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan & Modul Kehadiran</h3>
-                <p class="text-xs text-slate-500">Atur header, tema warna, serta aktif/nonaktifkan kolom formulir untuk acara ini.</p>
+                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Modul & Pengesahan Cetak</h3>
+                <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
               </div>
               <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
                 🗑️ Hapus Acara Ini
@@ -396,6 +401,10 @@ export function renderHTML() {
                 <input type="text" id="cust-kop-address" class="neu-inset w-full px-4 py-2.5" />
               </div>
               <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Surat / Lampiran (Opsional Cetak)</label>
+                <input type="text" id="cust-nomor-surat" placeholder="Kosongkan jika tidak perlu nomor surat" class="neu-inset w-full px-4 py-2.5" />
+              </div>
+              <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Pelaksanaan</label>
                 <input type="date" id="cust-date" class="neu-inset w-full px-4 py-2.5" />
               </div>
@@ -412,9 +421,9 @@ export function renderHTML() {
                   <option value="amber">Emas / Cokelat Hangat</option>
                 </select>
               </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Ganti PIN Admin (Opsional)</label>
-                <input type="text" id="cust-pin" placeholder="Kosongkan jika tidak diubah" class="neu-inset w-full px-4 py-2.5" />
+              <div class="md:col-span-2">
+                <label class="block text-xs font-bold text-slate-600 mb-1">Ganti PIN Admin Global (Opsional)</label>
+                <input type="text" id="cust-pin" placeholder="Kosongkan jika tidak ingin mengubah PIN" class="neu-inset w-full px-4 py-2.5" />
               </div>
             </div>
 
@@ -430,10 +439,21 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 2. Sakelar Modul Kehadiran -->
+            <!-- 2. Sakelar Modul Kehadiran & Anti-Duplikat -->
             <div class="border-t border-slate-400/20 pt-5">
-              <h4 class="font-bold text-sm text-slate-800 mb-3">Modul & Kolom Formulir Pengunjung</h4>
+              <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran & Keamanan Data</h4>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                  <div>
+                    <div class="font-bold text-slate-800">🛡️ Cegah Absen Ganda (Anti-Duplikat)</div>
+                    <div class="text-slate-500">Tolak jika nama & instansi sama sudah absen</div>
+                  </div>
+                  <label class="wp-switch">
+                    <input type="checkbox" id="tog-duplicate" />
+                    <span class="wp-slider"></span>
+                  </label>
+                </div>
+
                 <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
                   <div>
                     <div class="font-bold text-slate-800">📷 Absen Foto Wajah (Selfie Live)</div>
@@ -467,7 +487,7 @@ export function renderHTML() {
                   </label>
                 </div>
 
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center sm:col-span-2">
                   <div>
                     <div class="font-bold text-slate-800">📱 Kolom Nomor WhatsApp / HP</div>
                     <div class="text-slate-500">Tampilkan input kontak peserta</div>
@@ -483,29 +503,41 @@ export function renderHTML() {
             <!-- 3. Pengaturan Kolom Instansi & Jabatan -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-400/20 pt-5 text-xs">
               <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
-                <div class="font-bold text-sm text-slate-800">Pengaturan Kolom 1 (Asal Lembaga / Kelas)</div>
+                <div class="font-bold text-sm text-slate-800">Kolom 1 (Asal Lembaga / Kelas)</div>
                 <select id="cust-instansi-mode" class="neu-inset w-full px-3 py-2">
                   <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
                   <option value="text">Ketik Teks Bebas</option>
                   <option value="hidden">Sembunyikan Kolom Ini</option>
                 </select>
-                <input type="text" id="cust-instansi-label" placeholder="Label Kolom (misal: Asal Lembaga / Kelas)" class="neu-inset w-full px-3 py-2" />
+                <input type="text" id="cust-instansi-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
                 <textarea id="cust-instansi-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
               </div>
 
               <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
-                <div class="font-bold text-sm text-slate-800">Pengaturan Kolom 2 (Jabatan / Unsur)</div>
+                <div class="font-bold text-sm text-slate-800">Kolom 2 (Jabatan / Unsur)</div>
                 <select id="cust-jabatan-mode" class="neu-inset w-full px-3 py-2">
                   <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
                   <option value="text">Ketik Teks Bebas</option>
                   <option value="hidden">Sembunyikan Kolom Ini</option>
                 </select>
-                <input type="text" id="cust-jabatan-label" placeholder="Label Kolom (misal: Jabatan / Status)" class="neu-inset w-full px-3 py-2" />
+                <input type="text" id="cust-jabatan-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
                 <textarea id="cust-jabatan-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
               </div>
             </div>
 
-            <!-- 4. Pengaturan Validasi Jarak GPS -->
+            <!-- 4. Pengaturan Blok Pengesahan TTD Cetak -->
+            <div class="p-4 rounded-2xl bg-white/40 border border-slate-300/60 space-y-3 text-xs">
+              <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF)</div>
+              <p class="text-slate-500">Kosongkan "Nama Pejabat" jika tidak ingin menampilkan blok pengesahan di bawah tabel cetak.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="text" id="cust-sign-place-date" placeholder="Tempat & Tanggal (misal: Jember, 26 November 2026)" class="neu-inset px-3 py-2" />
+                <input type="text" id="cust-sign-title" placeholder="Jabatan (misal: Ketua KKM MTsN 2 Jember,)" class="neu-inset px-3 py-2" />
+                <input type="text" id="cust-sign-name" placeholder="Nama Pejabat & Gelar" class="neu-inset px-3 py-2" />
+                <input type="text" id="cust-sign-nip" placeholder="NIP (opsional)" class="neu-inset px-3 py-2" />
+              </div>
+            </div>
+
+            <!-- 5. Pengaturan Validasi Jarak GPS -->
             <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
               <div class="flex justify-between items-center">
                 <div>
@@ -545,7 +577,7 @@ export function renderHTML() {
         <button onclick="closeQRModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
       </div>
 
-      <div id="qr-poster-area" class="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
         <img id="qr-logo" src="" class="hidden w-12 h-12 object-contain mx-auto" />
         <div>
           <h4 id="qr-event-title" class="font-bold text-sm text-slate-800 leading-snug">-</h4>
@@ -576,6 +608,45 @@ export function renderHTML() {
       <div class="grid grid-cols-2 gap-2 text-xs">
         <button onclick="closeUnlockKioskModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
         <button onclick="confirmUnlockKiosk()" class="neu-btn-accent py-2.5 font-bold">Buka Kunci</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: EDIT DATA PESERTA ================= -->
+  <div id="edit-att-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-md w-full p-6 space-y-4 fade-slide">
+      <div class="flex justify-between items-center border-b border-slate-400/20 pb-3">
+        <h4 class="font-bold text-base text-slate-800">✏️ Edit Data Peserta</h4>
+        <button onclick="closeEditModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+      <input type="hidden" id="edit-att-id" />
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Nama Lengkap & Gelar</label>
+          <input type="text" id="edit-att-nama" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Asal Lembaga / Instansi</label>
+          <input type="text" id="edit-att-instansi" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Jabatan / Unsur</label>
+          <input type="text" id="edit-att-jabatan" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">NIP / Identitas</label>
+            <input type="text" id="edit-att-nip" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">No. HP / WA</label>
+            <input type="text" id="edit-att-phone" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-2 text-xs">
+        <button onclick="closeEditModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
+        <button onclick="saveEditedAttendance()" class="neu-btn-accent py-2.5 font-bold">Simpan Perubahan</button>
       </div>
     </div>
   </div>
@@ -691,14 +762,12 @@ export function renderHTML() {
       poster.height = 760;
       const pCtx = poster.getContext('2d');
 
-      // Background Putih Bersih + Bingkai Hijau
       pCtx.fillStyle = '#ffffff';
       pCtx.fillRect(0, 0, 600, 760);
       pCtx.strokeStyle = '#059669';
       pCtx.lineWidth = 12;
       pCtx.strokeRect(18, 18, 564, 724);
 
-      // Header Poster
       pCtx.fillStyle = '#059669';
       pCtx.font = 'bold 20px sans-serif';
       pCtx.textAlign = 'center';
@@ -706,17 +775,14 @@ export function renderHTML() {
 
       pCtx.fillStyle = '#0f172a';
       pCtx.font = 'bold 24px sans-serif';
-      const title = (ev?.title || 'Kegiatan').slice(0, 42);
-      pCtx.fillText(title, 300, 120);
+      pCtx.fillText((ev?.title || 'Kegiatan').slice(0, 42), 300, 120);
 
       pCtx.fillStyle = '#475569';
       pCtx.font = '16px sans-serif';
       pCtx.fillText((ev?.organizer || '').slice(0, 52), 300, 152);
 
-      // Gambar QR Code di tengah
       pCtx.drawImage(qrCanvas, 135, 195, 330, 330);
 
-      // Keterangan Bawah
       pCtx.fillStyle = '#065f46';
       pCtx.font = 'bold 18px sans-serif';
       pCtx.fillText('Arahkan Kamera HP Anda ke QR Code Ini', 300, 580);
@@ -1089,6 +1155,7 @@ export function renderHTML() {
       document.getElementById('cust-organizer').value = ev.organizer;
       document.getElementById('cust-kop-top').value = ev.kop_header_top || '';
       document.getElementById('cust-kop-address').value = ev.kop_address || '';
+      document.getElementById('cust-nomor-surat').value = ev.nomor_surat || '';
       document.getElementById('cust-date').value = ev.event_date;
       document.getElementById('cust-location').value = ev.location_name;
       document.getElementById('cust-theme').value = ev.theme_color || 'emerald';
@@ -1105,6 +1172,7 @@ export function renderHTML() {
         place.classList.remove('hidden');
       }
 
+      document.getElementById('tog-duplicate').checked = ev.prevent_duplicate !== 0;
       document.getElementById('tog-selfie').checked = !!ev.show_selfie;
       document.getElementById('tog-ttd').checked = !!ev.show_ttd;
       document.getElementById('tog-nip').checked = !!ev.show_nip;
@@ -1118,15 +1186,30 @@ export function renderHTML() {
       document.getElementById('cust-jabatan-label').value = ev.jabatan_label || '';
       document.getElementById('cust-jabatan-options').value = ev.jabatan_options || '';
 
+      document.getElementById('cust-sign-place-date').value = ev.sign_place_date || '';
+      document.getElementById('cust-sign-title').value = ev.sign_title || '';
+      document.getElementById('cust-sign-name').value = ev.sign_name || '';
+      document.getElementById('cust-sign-nip').value = ev.sign_nip || '';
+
       document.getElementById('tog-gps').checked = !!ev.gps_enabled;
       document.getElementById('cust-lat').value = ev.gps_lat || '';
       document.getElementById('cust-lng').value = ev.gps_lng || '';
       document.getElementById('cust-radius').value = ev.gps_radius_meters || 100;
 
+      // Update Kop Surat & Blok Pengesahan Cetak
       document.getElementById('print-kop-top').innerText = ev.kop_header_top || '';
       document.getElementById('print-organizer').innerText = ev.organizer;
       document.getElementById('print-address').innerText = ev.kop_address || '';
       document.getElementById('print-title').innerText = 'DAFTAR HADIR ' + ev.title;
+
+      const pNoSurat = document.getElementById('print-nomor-surat');
+      if (ev.nomor_surat && ev.nomor_surat.trim() !== '') {
+        pNoSurat.innerText = 'Nomor: ' + ev.nomor_surat;
+        pNoSurat.classList.remove('hidden');
+      } else {
+        pNoSurat.classList.add('hidden');
+      }
+
       document.getElementById('print-date').innerText = ev.event_date;
       document.getElementById('print-location').innerText = ev.location_name;
       const pLogo = document.getElementById('print-logo');
@@ -1137,7 +1220,38 @@ export function renderHTML() {
         pLogo.classList.add('hidden');
       }
 
+      const signBlock = document.getElementById('print-signature-block');
+      if (ev.sign_name && ev.sign_name.trim() !== '') {
+        signBlock.classList.remove('hidden');
+        document.getElementById('print-sign-place-date').innerText = ev.sign_place_date || '';
+        document.getElementById('print-sign-title').innerText = ev.sign_title || '';
+        document.getElementById('print-sign-name').innerText = ev.sign_name;
+        const pNip = document.getElementById('print-sign-nip');
+        if (ev.sign_nip && ev.sign_nip.trim() !== '') {
+          pNip.innerText = 'NIP. ' + ev.sign_nip;
+          pNip.classList.remove('hidden');
+        } else {
+          pNip.classList.add('hidden');
+        }
+      } else {
+        signBlock.classList.add('hidden');
+      }
+
       document.getElementById('stat-total').innerText = rows.length;
+      renderFilteredTable();
+    }
+
+    function renderFilteredTable() {
+      const ev = allEvents.find(e => e.id === managedEventId);
+      if (!ev) return;
+
+      const keyword = (document.getElementById('search-attendee')?.value || '').toLowerCase();
+      const filtered = currentAttendances.filter(r =>
+        (r.nama || '').toLowerCase().includes(keyword) ||
+        (r.instansi || '').toLowerCase().includes(keyword) ||
+        (r.jabatan || '').toLowerCase().includes(keyword)
+      );
+
       const headRow = document.getElementById('table-head-row');
       headRow.innerHTML = \`
         <th class="py-2.5 px-2 text-center w-10">No</th>
@@ -1150,7 +1264,7 @@ export function renderHTML() {
       \`;
 
       const tbody = document.getElementById('table-body');
-      tbody.innerHTML = rows.map((r, i) => \`
+      tbody.innerHTML = filtered.map((r, i) => \`
         <tr>
           <td class="py-2 px-2 text-center">\${i + 1}</td>
           <td class="py-2 px-2">
@@ -1161,11 +1275,52 @@ export function renderHTML() {
           \${ev.jabatan_mode !== 'hidden' ? \`<td class="py-2 px-2">\${r.jabatan}</td>\` : ''}
           \${ev.show_selfie ? \`<td class="py-2 px-2 text-center"><img src="\${r.selfie_base64}" class="w-12 h-12 rounded-lg object-cover mx-auto" /></td>\` : ''}
           \${ev.show_ttd ? \`<td class="py-2 px-2 text-center"><img src="\${r.ttd_base64}" class="h-10 mx-auto object-contain" /></td>\` : ''}
-          <td class="py-2 px-2 text-center no-print">
+          <td class="py-2 px-2 text-center no-print space-x-2">
+            <button onclick="openEditModal(\${r.id})" class="text-xs text-emerald-700 font-semibold hover:underline">Edit</button>
             <button onclick="deleteAttendance(\${r.id})" class="text-xs text-rose-600 font-semibold hover:underline">Hapus</button>
           </td>
         </tr>
       \`).join('');
+    }
+
+    // ================= MODAL EDIT PESERTA =================
+    function openEditModal(id) {
+      const r = currentAttendances.find(item => item.id === id);
+      if (!r) return;
+      document.getElementById('edit-att-id').value = r.id;
+      document.getElementById('edit-att-nama').value = r.nama || '';
+      document.getElementById('edit-att-instansi').value = r.instansi || '';
+      document.getElementById('edit-att-jabatan').value = r.jabatan || '';
+      document.getElementById('edit-att-nip').value = r.nip === '-' ? '' : (r.nip || '');
+      document.getElementById('edit-att-phone').value = r.phone === '-' ? '' : (r.phone || '');
+      document.getElementById('edit-att-modal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('edit-att-modal').classList.add('hidden');
+    }
+
+    async function saveEditedAttendance() {
+      const id = document.getElementById('edit-att-id').value;
+      const payload = {
+        nama: document.getElementById('edit-att-nama').value,
+        instansi: document.getElementById('edit-att-instansi').value,
+        jabatan: document.getElementById('edit-att-jabatan').value,
+        nip: document.getElementById('edit-att-nip').value,
+        phone: document.getElementById('edit-att-phone').value
+      };
+      if (!payload.nama.trim()) return alert('Nama peserta tidak boleh kosong.');
+
+      const res = await fetch('/api/admin/attendance/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        closeEditModal();
+        await switchManagedEvent();
+      }
     }
 
     function switchAdminSubTab(tab) {
@@ -1284,6 +1439,7 @@ export function renderHTML() {
         organizer: document.getElementById('cust-organizer').value,
         kop_header_top: document.getElementById('cust-kop-top').value,
         kop_address: document.getElementById('cust-kop-address').value,
+        nomor_surat: document.getElementById('cust-nomor-surat').value,
         event_date: document.getElementById('cust-date').value,
         location_name: document.getElementById('cust-location').value,
         theme_color: document.getElementById('cust-theme').value,
@@ -1294,10 +1450,15 @@ export function renderHTML() {
         jabatan_mode: document.getElementById('cust-jabatan-mode').value,
         jabatan_label: document.getElementById('cust-jabatan-label').value,
         jabatan_options: document.getElementById('cust-jabatan-options').value,
+        prevent_duplicate: document.getElementById('tog-duplicate').checked,
         show_nip: document.getElementById('tog-nip').checked,
         show_phone: document.getElementById('tog-phone').checked,
         show_ttd: document.getElementById('tog-ttd').checked,
         show_selfie: document.getElementById('tog-selfie').checked,
+        sign_place_date: document.getElementById('cust-sign-place-date').value,
+        sign_title: document.getElementById('cust-sign-title').value,
+        sign_name: document.getElementById('cust-sign-name').value,
+        sign_nip: document.getElementById('cust-sign-nip').value,
         gps_enabled: document.getElementById('tog-gps').checked,
         gps_lat: document.getElementById('cust-lat').value,
         gps_lng: document.getElementById('cust-lng').value,
