@@ -1,11 +1,18 @@
 import { Hono } from 'hono';
-import { renderHTML } from './ui';
+import { renderVisitorHTML, renderAdminHTML } from './ui';
 
 type Bindings = {
   DB: D1Database;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
+
+// Middleware header keamanan standar agar terpercaya oleh pemindai browser
+app.use('*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+});
 
 // Helper: Cek apakah acara sedang dalam rentang waktu buka (WIB / UTC+7)
 function checkEventSchedule(ev: any): { open: boolean; reason?: string } {
@@ -16,11 +23,10 @@ function checkEventSchedule(ev: any): { open: boolean; reason?: string } {
     return { open: true };
   }
 
-  // Waktu sekarang dalam WIB (UTC+7)
   const nowUtc = new Date();
   const wibDate = new Date(nowUtc.getTime() + 7 * 3600 * 1000);
   const todayStr = wibDate.toISOString().slice(0, 10);
-  const nowTime = wibDate.toISOString().slice(11, 16); // HH:MM
+  const nowTime = wibDate.toISOString().slice(11, 16);
 
   if (ev.event_date && todayStr < ev.event_date) {
     return {
@@ -51,7 +57,6 @@ function checkEventSchedule(ev: any): { open: boolean; reason?: string } {
   return { open: true };
 }
 
-// Helper: Parse daftar undangan CSV/baris menjadi array objek
 function parseInvitedList(raw: string) {
   if (!raw || !raw.trim()) return [];
   return raw
@@ -70,11 +75,18 @@ function parseInvitedList(raw: string) {
     .filter((item) => item.nama.length > 0);
 }
 
+// Halaman 1: Khusus Pengunjung (Bersih dari elemen password/login admin)
 app.get('/', (c) => {
-  return c.html(renderHTML());
+  return c.html(renderVisitorHTML());
 });
 
-// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) + Status Jadwal + Daftar Autocomplete
+// Halaman 2: Khusus Dashboard Admin (Rute Terpisah)
+app.get('/admin', (c) => {
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+  return c.html(renderAdminHTML());
+});
+
+// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) + Status Jadwal + Autocomplete
 app.get('/api/public-events', async (c) => {
   const eventParam = c.req.query('event');
   const cfg: any = await c.env.DB.prepare(
@@ -137,7 +149,7 @@ app.post('/api/verify-pin', async (c) => {
   return c.json({ success: true });
 });
 
-// Simpan Kehadiran + Cek Jadwal, Wajib Undangan, Anti-Duplikat & Kembalikan ID Tiket
+// Simpan Kehadiran + Cek Jadwal, Wajib Undangan, Anti-Duplikat & Tiket
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
   const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
@@ -154,7 +166,6 @@ app.post('/api/attendance', async (c) => {
     return c.json({ error: sched.reason || 'Daftar hadir sedang ditutup.' }, 403);
   }
 
-  // Cek jika mode wajib terdaftar pada daftar undangan aktif
   if (event.restrict_to_invited) {
     const invited = parseInvitedList(event.invited_list);
     if (invited.length > 0) {
