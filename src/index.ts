@@ -7,7 +7,6 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// Helper: Ambil Acara Aktif atau Berdasarkan Parameter ?event=ID
 async function getTargetEvent(db: D1Database, eventIdParam?: string) {
   if (eventIdParam) {
     const specific = await db.prepare('SELECT * FROM events WHERE id = ?').bind(Number(eventIdParam)).first();
@@ -22,19 +21,16 @@ async function getTargetEvent(db: D1Database, eventIdParam?: string) {
   return event;
 }
 
-// Halaman Utama
 app.get('/', (c) => {
   return c.html(renderHTML());
 });
 
-// API Publik: Ambil Konfigurasi Acara (Mendukung ?event=ID)
 app.get('/api/active-event', async (c) => {
   const eventParam = c.req.query('event');
   const event = await getTargetEvent(c.env.DB, eventParam);
   return c.json(event);
 });
 
-// API Publik: Verifikasi PIN untuk Buka Kunci Mode Kiosk
 app.post('/api/verify-pin', async (c) => {
   const { pin } = await c.req.json();
   const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
@@ -44,7 +40,7 @@ app.post('/api/verify-pin', async (c) => {
   return c.json({ success: true });
 });
 
-// API Publik: Simpan Kehadiran Pengunjung
+// Simpan Kehadiran + Cek Anti-Duplikat
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
   const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
@@ -55,6 +51,19 @@ app.post('/api/attendance', async (c) => {
 
   const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
   if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  // Cek Anti-Duplikat (Nama & Instansi yang sama pada acara ini)
+  if (event.prevent_duplicate) {
+    const dup = await c.env.DB.prepare(
+      'SELECT id FROM attendances WHERE event_id = ? AND LOWER(TRIM(nama)) = LOWER(TRIM(?)) AND LOWER(TRIM(instansi)) = LOWER(TRIM(?))'
+    )
+      .bind(event_id, nama, instansi || '-')
+      .first();
+
+    if (dup) {
+      return c.json({ error: 'Data atas nama "' + nama.trim() + '" sudah tercatat pada daftar hadir acara ini.' }, 409);
+    }
+  }
 
   if (event.show_ttd && !ttd_base64) {
     return c.json({ error: 'Tanda tangan digital wajib diisi.' }, 400);
@@ -83,14 +92,12 @@ app.post('/api/attendance', async (c) => {
   return c.json({ success: true });
 });
 
-// Middleware cek PIN Admin
 async function verifyPin(c: any) {
   const pin = c.req.header('x-admin-pin');
   const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
   return cfg && cfg.admin_pin === pin;
 }
 
-// Admin: Login & Muat Semua Acara + Data Kehadiran
 app.post('/api/admin/init', async (c) => {
   const { pin } = await c.req.json();
   const cfg: any = await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first();
@@ -114,7 +121,6 @@ app.post('/api/admin/init', async (c) => {
   });
 });
 
-// Admin: Ambil Kehadiran Berdasarkan Event ID tertentu
 app.get('/api/admin/attendances/:eventId', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const eventId = c.req.param('eventId');
@@ -126,14 +132,13 @@ app.get('/api/admin/attendances/:eventId', async (c) => {
   return c.json(results);
 });
 
-// Admin: Buat Acara Baru
 app.post('/api/admin/events', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const { title, organizer, event_date, location_name } = await c.req.json();
 
   const res = await c.env.DB.prepare(
-    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled)
-     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0)`
+    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled, prevent_duplicate)
+     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0, 1)`
   )
     .bind(
       title || 'Kegiatan Baru',
@@ -148,7 +153,6 @@ app.post('/api/admin/events', async (c) => {
   return c.json({ success: true, id: newId });
 });
 
-// Admin: Set Acara Aktif
 app.put('/api/admin/active-event/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
@@ -156,7 +160,6 @@ app.put('/api/admin/active-event/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Admin: Simpan Kustomisasi Acara
 app.put('/api/admin/events/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
@@ -169,7 +172,9 @@ app.put('/api/admin/events/:id', async (c) => {
       instansi_mode = ?, instansi_label = ?, instansi_options = ?,
       jabatan_mode = ?, jabatan_label = ?, jabatan_options = ?,
       show_nip = ?, show_phone = ?, show_ttd = ?, show_selfie = ?,
-      gps_enabled = ?, gps_lat = ?, gps_lng = ?, gps_radius_meters = ?
+      gps_enabled = ?, gps_lat = ?, gps_lng = ?, gps_radius_meters = ?,
+      prevent_duplicate = ?, nomor_surat = ?, sign_place_date = ?,
+      sign_title = ?, sign_name = ?, sign_nip = ?
      WHERE id = ?`
   )
     .bind(
@@ -195,6 +200,12 @@ app.put('/api/admin/events/:id', async (c) => {
       Number(b.gps_lat) || 0,
       Number(b.gps_lng) || 0,
       Number(b.gps_radius_meters) || 100,
+      b.prevent_duplicate ? 1 : 0,
+      b.nomor_surat || '',
+      b.sign_place_date || '',
+      b.sign_title || '',
+      b.sign_name || '',
+      b.sign_nip || '',
       id
     )
     .run();
@@ -208,7 +219,6 @@ app.put('/api/admin/events/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Admin: Hapus Acara
 app.delete('/api/admin/events/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
@@ -217,7 +227,21 @@ app.delete('/api/admin/events/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Admin: Hapus 1 Baris Kehadiran
+// Admin: Edit Data Peserta (Tanpa Menghapus TTD / Selfie)
+app.put('/api/admin/attendance/:id', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  const { nama, instansi, jabatan, nip, phone } = await c.req.json();
+
+  await c.env.DB.prepare(
+    'UPDATE attendances SET nama = ?, instansi = ?, jabatan = ?, nip = ?, phone = ? WHERE id = ?'
+  )
+    .bind(nama.trim(), instansi || '-', jabatan || '-', nip || '-', phone || '-', id)
+    .run();
+
+  return c.json({ success: true });
+});
+
 app.delete('/api/admin/attendance/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
