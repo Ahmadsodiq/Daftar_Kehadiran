@@ -6,6 +6,7 @@ export function renderHTML() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>E-Presensi Digital Multi-Acara</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -98,7 +99,6 @@ export function renderHTML() {
       from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    /* Toggle Switch WordPress Style */
     .wp-switch {
       position: relative;
       display: inline-block;
@@ -128,6 +128,11 @@ export function renderHTML() {
     input:checked + .wp-slider { background-color: var(--accent-2); }
     input:checked + .wp-slider:before { transform: translateX(20px); }
 
+    #qrcode-box img, #qrcode-box canvas {
+      margin: 0 auto;
+      border-radius: 12px;
+    }
+
     .print-only { display: none; }
     @media print {
       .no-print { display: none !important; }
@@ -147,9 +152,12 @@ export function renderHTML() {
       <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img id="header-logo" src="" alt="Logo Acara" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
         <div>
-          <div class="inline-block mb-1.5">
+          <div class="flex flex-wrap justify-center sm:justify-start items-center gap-2 mb-1.5">
             <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">
               E-Presensi Digital
+            </span>
+            <span id="kiosk-badge" class="hidden px-3 py-1 text-xs font-bold bg-amber-200/80 text-amber-900 rounded-full">
+              🔒 Mode Kiosk Aktif
             </span>
           </div>
           <h1 id="header-title" class="text-xl md:text-2xl font-bold text-slate-800">Memuat Acara...</h1>
@@ -157,12 +165,20 @@ export function renderHTML() {
         </div>
       </div>
 
-      <div class="neu-inset p-1.5 flex gap-2 shrink-0">
+      <!-- Navigasi Normal (Disembunyikan saat Mode Kiosk Terkunci) -->
+      <div id="normal-nav-tabs" class="neu-inset p-1.5 flex gap-2 shrink-0">
         <button id="tab-pengunjung" onclick="switchView('pengunjung')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent">
           Form Pengunjung
         </button>
         <button id="tab-admin" onclick="switchView('admin')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all">
           Dashboard Admin
+        </button>
+      </div>
+
+      <!-- Tombol Buka Kunci Kiosk (Muncul Hanya Saat Kiosk Terkunci) -->
+      <div id="kiosk-unlock-bar" class="hidden shrink-0">
+        <button onclick="openUnlockKioskModal()" class="neu-btn px-4 py-2.5 text-xs font-bold text-slate-700 flex items-center gap-1.5">
+          🔓 Buka Kunci Kiosk
         </button>
       </div>
     </header>
@@ -176,7 +192,7 @@ export function renderHTML() {
           <div>📍 Tempat: <strong id="info-location" class="text-slate-800">-</strong></div>
         </div>
 
-        <!-- Banner Validasi Jarak GPS (Aktif jika acara mengaktifkan Geofencing) -->
+        <!-- Banner Validasi Jarak GPS -->
         <div id="gps-banner" class="hidden mb-6 p-4 rounded-2xl border text-xs">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -190,37 +206,37 @@ export function renderHTML() {
         </div>
 
         <form id="form-absensi" class="space-y-5">
-          <!-- Field 1: Instansi / Lembaga (Dinamis) -->
+          <!-- Field 1: Instansi / Lembaga -->
           <div id="wrap-instansi">
             <label id="lbl-instansi" class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga / Instansi *</label>
             <div id="input-instansi-container"></div>
           </div>
 
-          <!-- Field 2: Nama Lengkap (Selalu Aktif) -->
+          <!-- Field 2: Nama Lengkap -->
           <div>
             <label class="block text-sm font-semibold text-slate-700 mb-2">Nama Lengkap & Gelar *</label>
             <input type="text" id="field-nama" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 3: Jabatan / Peran (Dinamis) -->
+          <!-- Field 3: Jabatan / Peran -->
           <div id="wrap-jabatan">
             <label id="lbl-jabatan" class="block text-sm font-semibold text-slate-700 mb-2">Jabatan *</label>
             <div id="input-jabatan-container"></div>
           </div>
 
-          <!-- Field 4: NIP / NIK (Opsional via Customizer) -->
+          <!-- Field 4: NIP / NIK -->
           <div id="wrap-nip" class="hidden">
             <label class="block text-sm font-semibold text-slate-700 mb-2">NIP / NUPTK / NIK</label>
             <input type="text" id="field-nip" placeholder="Masukkan nomor identitas" class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 5: Nomor HP / WhatsApp (Opsional via Customizer) -->
+          <!-- Field 5: Nomor HP / WhatsApp -->
           <div id="wrap-phone" class="hidden">
             <label class="block text-sm font-semibold text-slate-700 mb-2">Nomor WhatsApp / HP</label>
             <input type="tel" id="field-phone" placeholder="08xxxxxxxxxx" class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
-          <!-- Field 6: Live Camera Selfie (Absen Wajah) -->
+          <!-- Field 6: Live Camera Selfie -->
           <div id="wrap-selfie" class="hidden">
             <div class="flex justify-between items-center mb-2">
               <label class="text-sm font-semibold text-slate-700">Foto Wajah Kehadiran (Selfie Kamera) *</label>
@@ -262,7 +278,7 @@ export function renderHTML() {
       </div>
     </main>
 
-    <!-- ================= VIEW 2: DASHBOARD ADMIN (WORDPRESS-STYLE CMS) ================= -->
+    <!-- ================= VIEW 2: DASHBOARD ADMIN ================= -->
     <section id="view-admin" class="hidden fade-slide">
       <!-- Login PIN Box -->
       <div id="admin-login-box" class="neu-card p-8 max-w-md mx-auto text-center">
@@ -270,7 +286,7 @@ export function renderHTML() {
           🔒
         </div>
         <h2 class="text-xl font-bold text-slate-800 mb-1">Panel Kontrol Admin</h2>
-        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, acara, dan kustomisasi form</p>
+        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, QR Code, mode kiosk, dan acara</p>
         <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
         <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
@@ -294,22 +310,28 @@ export function renderHTML() {
           </div>
         </div>
 
-        <!-- Bar Pemilih Acara & Navigasi Sub-Tab Admin -->
-        <div class="neu-card p-5 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
-          <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            <span class="text-xs font-bold text-slate-500">Acara Dikelola:</span>
-            <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 md:w-64"></select>
+        <!-- Bar Pemilih Acara, QR Code & Kunci Kiosk -->
+        <div class="neu-card p-5 flex flex-col lg:flex-row justify-between items-center gap-4 no-print">
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <span class="text-xs font-bold text-slate-500">Acara:</span>
+            <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 lg:w-60"></select>
             <button onclick="createNewEventPrompt()" class="neu-btn px-3 py-2 text-xs font-bold accent-text" title="Buat Acara Baru">
-              + Acara Baru
+              + Baru
             </button>
           </div>
 
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap justify-center gap-2 shrink-0">
+            <button onclick="openQRModal()" class="neu-btn px-3.5 py-2 text-xs font-bold text-slate-800">
+              📲 QR Code Acara
+            </button>
+            <button onclick="enableKioskMode()" class="neu-btn px-3.5 py-2 text-xs font-bold text-amber-800">
+              🔒 Kunci Kiosk
+            </button>
             <button id="subtab-rekap" onclick="switchAdminSubTab('rekap')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent">
-              📋 Rekap Kehadiran
+              📋 Rekap
             </button>
             <button id="subtab-customizer" onclick="switchAdminSubTab('customizer')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700">
-              🎛️ Customizer Form & Acara
+              🎛️ Customizer
             </button>
           </div>
         </div>
@@ -408,7 +430,7 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 2. Sakelar Modul Kehadiran (On/Off) -->
+            <!-- 2. Sakelar Modul Kehadiran -->
             <div class="border-t border-slate-400/20 pt-5">
               <h4 class="font-bold text-sm text-slate-800 mb-3">Modul & Kolom Formulir Pengunjung</h4>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -468,7 +490,7 @@ export function renderHTML() {
                   <option value="hidden">Sembunyikan Kolom Ini</option>
                 </select>
                 <input type="text" id="cust-instansi-label" placeholder="Label Kolom (misal: Asal Lembaga / Kelas)" class="neu-inset w-full px-3 py-2" />
-                <textarea id="cust-instansi-options" rows="3" placeholder="Daftar pilihan dipisah koma (contoh: Kelas 7A, Kelas 7B, Kelas 8A)" class="neu-inset w-full p-2.5"></textarea>
+                <textarea id="cust-instansi-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
               </div>
 
               <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
@@ -479,11 +501,11 @@ export function renderHTML() {
                   <option value="hidden">Sembunyikan Kolom Ini</option>
                 </select>
                 <input type="text" id="cust-jabatan-label" placeholder="Label Kolom (misal: Jabatan / Status)" class="neu-inset w-full px-3 py-2" />
-                <textarea id="cust-jabatan-options" rows="3" placeholder="Daftar pilihan dipisah koma (contoh: Guru, Wali Murid, Tamu)" class="neu-inset w-full p-2.5"></textarea>
+                <textarea id="cust-jabatan-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
               </div>
             </div>
 
-            <!-- 4. Pengaturan Validasi Jarak GPS (Geofencing) -->
+            <!-- 4. Pengaturan Validasi Jarak GPS -->
             <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
               <div class="flex justify-between items-center">
                 <div>
@@ -515,6 +537,49 @@ export function renderHTML() {
     </section>
   </div>
 
+  <!-- ================= MODAL 1: GENERATOR QR CODE ACARA ================= -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-sm w-full p-6 text-center space-y-4 fade-slide">
+      <div class="flex justify-between items-center">
+        <span class="px-3 py-1 text-xs font-bold accent-badge rounded-full">Scan Daftar Hadir</span>
+        <button onclick="closeQRModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+
+      <div id="qr-poster-area" class="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
+        <img id="qr-logo" src="" class="hidden w-12 h-12 object-contain mx-auto" />
+        <div>
+          <h4 id="qr-event-title" class="font-bold text-sm text-slate-800 leading-snug">-</h4>
+          <p id="qr-event-org" class="text-[11px] text-emerald-700 font-semibold mt-0.5">-</p>
+        </div>
+        <div id="qrcode-box" class="py-2 flex justify-center"></div>
+        <p id="qr-url-text" class="text-[10px] text-slate-500 break-all font-mono">-</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <button onclick="downloadQRPoster()" class="neu-btn-accent py-2.5 font-bold">📥 Unduh Poster QR</button>
+        <button onclick="closeQRModal()" class="neu-btn py-2.5 font-semibold text-slate-700">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: BUKA KUNCI MODE KIOSK ================= -->
+  <div id="unlock-kiosk-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-xs w-full p-6 text-center space-y-4 fade-slide">
+      <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto text-xl font-bold">
+        🔓
+      </div>
+      <div>
+        <h4 class="font-bold text-base text-slate-800">Buka Kunci Mode Kiosk</h4>
+        <p class="text-xs text-slate-500 mt-1">Masukkan PIN Admin untuk kembali mengakses menu pengelolaan.</p>
+      </div>
+      <input type="password" id="unlock-pin-input" placeholder="PIN Admin" class="neu-inset w-full px-4 py-2.5 text-center text-base tracking-widest" />
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <button onclick="closeUnlockKioskModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
+        <button onclick="confirmUnlockKiosk()" class="neu-btn-accent py-2.5 font-bold">Buka Kunci</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let activeEvent = null;
     let currentPin = '';
@@ -523,23 +588,160 @@ export function renderHTML() {
     let currentAttendances = [];
     let editLogoBase64 = '';
 
-    // State Kamera & GPS Pengunjung
     let cameraStream = null;
     let capturedSelfieBase64 = '';
     let userDistanceMeters = null;
     let isLocationValid = true;
-
-    // State Canvas TTD
     let isDrawing = false;
     let hasSigned = false;
 
+    // ================= MANAJEMEN MODE KIOSK =================
+    function applyKioskState() {
+      const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
+      const normalTabs = document.getElementById('normal-nav-tabs');
+      const unlockBar = document.getElementById('kiosk-unlock-bar');
+      const kioskBadge = document.getElementById('kiosk-badge');
+
+      if (isKiosk) {
+        normalTabs.classList.add('hidden');
+        unlockBar.classList.remove('hidden');
+        kioskBadge.classList.remove('hidden');
+        document.getElementById('view-pengunjung').classList.remove('hidden');
+        document.getElementById('view-admin').classList.add('hidden');
+      } else {
+        normalTabs.classList.remove('hidden');
+        unlockBar.classList.add('hidden');
+        kioskBadge.classList.add('hidden');
+      }
+    }
+
+    function enableKioskMode() {
+      if (!confirm('Kunci layar tablet pada Form Pengunjung? Tab Admin akan disembunyikan hingga PIN dimasukkan kembali.')) return;
+      localStorage.setItem('pkkm_kiosk_locked', '1');
+      applyKioskState();
+      loadActiveEvent();
+    }
+
+    function openUnlockKioskModal() {
+      document.getElementById('unlock-pin-input').value = '';
+      document.getElementById('unlock-kiosk-modal').classList.remove('hidden');
+    }
+
+    function closeUnlockKioskModal() {
+      document.getElementById('unlock-kiosk-modal').classList.add('hidden');
+    }
+
+    async function confirmUnlockKiosk() {
+      const pin = document.getElementById('unlock-pin-input').value;
+      const res = await fetch('/api/verify-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      if (!res.ok) return alert('PIN Admin salah!');
+      localStorage.removeItem('pkkm_kiosk_locked');
+      closeUnlockKioskModal();
+      applyKioskState();
+      alert('Mode Kiosk berhasil dibuka.');
+    }
+
+    // ================= GENERATOR QR CODE ACARA =================
+    function openQRModal() {
+      const ev = allEvents.find(e => e.id === managedEventId) || activeEvent;
+      if (!ev) return;
+
+      const eventUrl = window.location.origin + '/?event=' + ev.id;
+      document.getElementById('qr-event-title').innerText = ev.title;
+      document.getElementById('qr-event-org').innerText = ev.organizer;
+      document.getElementById('qr-url-text').innerText = eventUrl;
+
+      const qrLogo = document.getElementById('qr-logo');
+      if (ev.logo_base64) {
+        qrLogo.src = ev.logo_base64;
+        qrLogo.classList.remove('hidden');
+      } else {
+        qrLogo.classList.add('hidden');
+      }
+
+      const box = document.getElementById('qrcode-box');
+      box.innerHTML = '';
+      new QRCode(box, {
+        text: eventUrl,
+        width: 210,
+        height: 210,
+        colorDark: '#064e3b',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      document.getElementById('qr-modal').classList.remove('hidden');
+    }
+
+    function closeQRModal() {
+      document.getElementById('qr-modal').classList.add('hidden');
+    }
+
+    function downloadQRPoster() {
+      const ev = allEvents.find(e => e.id === managedEventId) || activeEvent;
+      const qrCanvas = document.querySelector('#qrcode-box canvas');
+      if (!qrCanvas) return alert('QR Code belum siap.');
+
+      const poster = document.createElement('canvas');
+      poster.width = 600;
+      poster.height = 760;
+      const pCtx = poster.getContext('2d');
+
+      // Background Putih Bersih + Bingkai Hijau
+      pCtx.fillStyle = '#ffffff';
+      pCtx.fillRect(0, 0, 600, 760);
+      pCtx.strokeStyle = '#059669';
+      pCtx.lineWidth = 12;
+      pCtx.strokeRect(18, 18, 564, 724);
+
+      // Header Poster
+      pCtx.fillStyle = '#059669';
+      pCtx.font = 'bold 20px sans-serif';
+      pCtx.textAlign = 'center';
+      pCtx.fillText('SCAN QR CODE DAFTAR HADIR', 300, 75);
+
+      pCtx.fillStyle = '#0f172a';
+      pCtx.font = 'bold 24px sans-serif';
+      const title = (ev?.title || 'Kegiatan').slice(0, 42);
+      pCtx.fillText(title, 300, 120);
+
+      pCtx.fillStyle = '#475569';
+      pCtx.font = '16px sans-serif';
+      pCtx.fillText((ev?.organizer || '').slice(0, 52), 300, 152);
+
+      // Gambar QR Code di tengah
+      pCtx.drawImage(qrCanvas, 135, 195, 330, 330);
+
+      // Keterangan Bawah
+      pCtx.fillStyle = '#065f46';
+      pCtx.font = 'bold 18px sans-serif';
+      pCtx.fillText('Arahkan Kamera HP Anda ke QR Code Ini', 300, 580);
+
+      pCtx.fillStyle = '#64748b';
+      pCtx.font = '14px monospace';
+      pCtx.fillText(window.location.origin + '/?event=' + (ev?.id || 1), 300, 620);
+
+      const link = document.createElement('a');
+      link.download = 'QR_Daftar_Hadir_' + (ev?.id || 1) + '.png';
+      link.href = poster.toDataURL('image/png');
+      link.click();
+    }
+
     // ================= INISIALISASI PENGUNJUNG =================
     async function loadActiveEvent() {
-      const res = await fetch('/api/active-event');
+      applyKioskState();
+      const params = new URLSearchParams(window.location.search);
+      const eventParam = params.get('event');
+      const apiUrl = eventParam ? '/api/active-event?event=' + encodeURIComponent(eventParam) : '/api/active-event';
+
+      const res = await fetch(apiUrl);
       activeEvent = await res.json();
       if (!activeEvent) return;
 
-      // Terapkan Tema & Header
       document.body.setAttribute('data-theme', activeEvent.theme_color || 'emerald');
       document.getElementById('header-title').innerText = activeEvent.title;
       document.getElementById('header-organizer').innerText = activeEvent.organizer;
@@ -554,7 +756,6 @@ export function renderHTML() {
         hLogo.classList.add('hidden');
       }
 
-      // Render Kolom Instansi Dinamis
       const wrapInst = document.getElementById('wrap-instansi');
       const contInst = document.getElementById('input-instansi-container');
       document.getElementById('lbl-instansi').innerText = (activeEvent.instansi_label || 'Asal Lembaga') + ' *';
@@ -573,7 +774,6 @@ export function renderHTML() {
         }
       }
 
-      // Render Kolom Jabatan Dinamis
       const wrapJab = document.getElementById('wrap-jabatan');
       const contJab = document.getElementById('input-jabatan-container');
       document.getElementById('lbl-jabatan').innerText = (activeEvent.jabatan_label || 'Jabatan') + ' *';
@@ -592,14 +792,12 @@ export function renderHTML() {
         }
       }
 
-      // Sakelar Modul Lainnya
       document.getElementById('wrap-nip').classList.toggle('hidden', !activeEvent.show_nip);
       document.getElementById('wrap-phone').classList.toggle('hidden', !activeEvent.show_phone);
       document.getElementById('wrap-selfie').classList.toggle('hidden', !activeEvent.show_selfie);
       document.getElementById('wrap-ttd').classList.toggle('hidden', !activeEvent.show_ttd);
       if (activeEvent.show_ttd) setTimeout(resizeCanvas, 150);
 
-      // Cek Geofencing GPS
       if (activeEvent.gps_enabled) {
         document.getElementById('gps-banner').classList.remove('hidden');
         checkUserLocation();
@@ -611,9 +809,9 @@ export function renderHTML() {
     }
     loadActiveEvent();
 
-    // ================= VALIDASI JARAK GPS (HAVERSINE) =================
+    // ================= VALIDASI JARAK GPS =================
     function calculateHaversine(lat1, lon1, lat2, lon2) {
-      const R = 6371e3; // meter
+      const R = 6371e3;
       const p1 = lat1 * Math.PI / 180;
       const p2 = lat2 * Math.PI / 180;
       const dp = (lat2 - lat1) * Math.PI / 180;
@@ -670,7 +868,7 @@ export function renderHTML() {
       );
     }
 
-    // ================= KAMERA SELFIE (KOMPRESI RINGAN KE D1) =================
+    // ================= KAMERA SELFIE =================
     async function startCamera() {
       capturedSelfieBase64 = '';
       document.getElementById('selfie-preview').classList.add('hidden');
@@ -699,7 +897,6 @@ export function renderHTML() {
       snapCanvas.height = 300;
       const sCtx = snapCanvas.getContext('2d');
 
-      // Crop persegi tengah & mirror
       const minSide = Math.min(video.videoWidth, video.videoHeight);
       const sx = (video.videoWidth - minSide) / 2;
       const sy = (video.videoHeight - minSide) / 2;
@@ -707,7 +904,6 @@ export function renderHTML() {
       sCtx.scale(-1, 1);
       sCtx.drawImage(video, sx, sy, minSide, minSide, 0, 0, 300, 300);
 
-      // Kompresi JPEG 70% (~12-16 KB per foto)
       capturedSelfieBase64 = snapCanvas.toDataURL('image/jpeg', 0.7);
 
       if (cameraStream) {
@@ -815,6 +1011,9 @@ export function renderHTML() {
 
     // ================= NAVIGASI TAB UTAMA =================
     function switchView(view) {
+      if (localStorage.getItem('pkkm_kiosk_locked') === '1' && view === 'admin') {
+        return openUnlockKioskModal();
+      }
       const vP = document.getElementById('view-pengunjung');
       const vA = document.getElementById('view-admin');
       const tP = document.getElementById('tab-pengunjung');
@@ -834,7 +1033,7 @@ export function renderHTML() {
       }
     }
 
-    // ================= DASHBOARD ADMIN & WORDPRESS CUSTOMIZER =================
+    // ================= DASHBOARD ADMIN & CUSTOMIZER =================
     async function loginAdmin() {
       const pin = document.getElementById('admin-pin-input').value;
       const res = await fetch('/api/admin/init', {
@@ -879,7 +1078,6 @@ export function renderHTML() {
       const ev = allEvents.find(e => e.id === eventId);
       if (!ev) return;
 
-      // Update Status Aktif
       const statusArea = document.getElementById('active-status-area');
       if (ev.id === activeEvent?.id) {
         statusArea.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">● Tampil di Pengunjung</span>';
@@ -887,7 +1085,6 @@ export function renderHTML() {
         statusArea.innerHTML = \`<button onclick="activateEvent(\${ev.id})" class="neu-btn px-3 py-1 text-xs font-bold accent-text">Aktifkan Acara Ini</button>\`;
       }
 
-      // Isi Form Customizer
       document.getElementById('cust-title').value = ev.title;
       document.getElementById('cust-organizer').value = ev.organizer;
       document.getElementById('cust-kop-top').value = ev.kop_header_top || '';
@@ -926,7 +1123,6 @@ export function renderHTML() {
       document.getElementById('cust-lng').value = ev.gps_lng || '';
       document.getElementById('cust-radius').value = ev.gps_radius_meters || 100;
 
-      // Update Kop Cetak
       document.getElementById('print-kop-top').innerText = ev.kop_header_top || '';
       document.getElementById('print-organizer').innerText = ev.organizer;
       document.getElementById('print-address').innerText = ev.kop_address || '';
@@ -941,7 +1137,6 @@ export function renderHTML() {
         pLogo.classList.add('hidden');
       }
 
-      // Render Tabel Dinamis
       document.getElementById('stat-total').innerText = rows.length;
       const headRow = document.getElementById('table-head-row');
       headRow.innerHTML = \`
