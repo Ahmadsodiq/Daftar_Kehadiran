@@ -11,26 +11,30 @@ app.get('/', (c) => {
   return c.html(renderHTML());
 });
 
-// API Publik: Ambil Daftar Event yang Sedang Aktif (Maksimal 2 Event Bersamaan) & Event Terpilih
+// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) & Validasi Status Aktif Event
 app.get('/api/public-events', async (c) => {
   const eventParam = c.req.query('event');
   const cfg: any = await c.env.DB.prepare(
     'SELECT active_event_id, second_active_event_id FROM global_config WHERE id = 1'
   ).first();
 
-  const id1 = cfg?.active_event_id || 1;
+  const id1 = cfg?.active_event_id || null;
   const id2 = cfg?.second_active_event_id || null;
 
-  const activeIds = [id1];
-  if (id2 && id2 !== id1) activeIds.push(id2);
+  const slotIds: number[] = [];
+  if (id1) slotIds.push(id1);
+  if (id2 && id2 !== id1) slotIds.push(id2);
 
-  // Ambil detail event yang sedang aktif
-  const placeholders = activeIds.map(() => '?').join(',');
-  const { results: activeEvents } = await c.env.DB.prepare(
-    `SELECT * FROM events WHERE id IN (${placeholders}) ORDER BY id ASC`
-  )
-    .bind(...activeIds)
-    .all();
+  let activeEvents: any[] = [];
+  if (slotIds.length > 0) {
+    const placeholders = slotIds.map(() => '?').join(',');
+    const { results } = await c.env.DB.prepare(
+      `SELECT * FROM events WHERE id IN (${placeholders}) AND is_active = 1 ORDER BY id ASC`
+    )
+      .bind(...slotIds)
+      .all();
+    activeEvents = results || [];
+  }
 
   let selectedEvent: any = null;
   if (eventParam) {
@@ -38,7 +42,7 @@ app.get('/api/public-events', async (c) => {
       .bind(Number(eventParam))
       .first();
   }
-  if (!selectedEvent) {
+  if (!selectedEvent && activeEvents.length > 0) {
     selectedEvent = activeEvents.find((e: any) => e.id === id1) || activeEvents[0];
   }
 
@@ -59,7 +63,7 @@ app.post('/api/verify-pin', async (c) => {
   return c.json({ success: true });
 });
 
-// Simpan Kehadiran + Cek Anti-Duplikat
+// Simpan Kehadiran + Cek Status Aktif Event & Anti-Duplikat
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
   const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
@@ -70,6 +74,10 @@ app.post('/api/attendance', async (c) => {
 
   const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
   if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  if (!event.is_active) {
+    return c.json({ error: 'Maaf, daftar hadir untuk acara ini sudah dinonaktifkan / ditutup oleh panitia.' }, 403);
+  }
 
   if (event.prevent_duplicate) {
     const dup = await c.env.DB.prepare(
@@ -133,7 +141,7 @@ app.post('/api/admin/init', async (c) => {
     .all();
 
   return c.json({
-    active_event_id: targetEventId,
+    active_event_id: cfg.active_event_id || null,
     second_active_event_id: cfg.second_active_event_id || null,
     events,
     attendances
@@ -156,8 +164,8 @@ app.post('/api/admin/events', async (c) => {
   const { title, organizer, event_date, location_name } = await c.req.json();
 
   const res = await c.env.DB.prepare(
-    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled, prevent_duplicate)
-     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0, 1)`
+    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled, prevent_duplicate, is_active)
+     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0, 1, 1)`
   )
     .bind(
       title || 'Kegiatan Baru',
@@ -171,21 +179,45 @@ app.post('/api/admin/events', async (c) => {
   return c.json({ success: true, id: newId });
 });
 
-// Admin: Atur Slot Event Aktif (Slot 1 Utama atau Slot 2 Pendamping)
+// Admin: Atur Slot Event Aktif (Bisa Aktifkan atau Nonaktifkan Slot 1 & Slot 2)
 app.put('/api/admin/active-slots', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const { slot, event_id } = await c.req.json();
+  const val = event_id ? Number(event_id) : null;
 
   if (slot === 1) {
     await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1')
-      .bind(Number(event_id))
+      .bind(val)
       .run();
   } else if (slot === 2) {
-    const val = event_id ? Number(event_id) : null;
     await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = ? WHERE id = 1')
       .bind(val)
       .run();
   }
+
+  // Pastikan jika dipasangkan ke slot, is_active pada event tersebut bernilai 1
+  if (val) {
+    await c.env.DB.prepare('UPDATE events SET is_active = 1 WHERE id = ?').bind(val).run();
+  }
+
+  return c.json({ success: true });
+});
+
+// Admin: Toggle Cepat Aktif / Nonaktif Event Tertentu
+app.put('/api/admin/events/:id/toggle-active', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  const { is_active } = await c.req.json();
+  const statusVal = is_active ? 1 : 0;
+
+  await c.env.DB.prepare('UPDATE events SET is_active = ? WHERE id = ?').bind(statusVal, id).run();
+
+  // Jika dinonaktifkan, otomatis lepaskan dari Slot 1 / Slot 2 jika sedang terpasang
+  if (!statusVal) {
+    await c.env.DB.prepare('UPDATE global_config SET active_event_id = NULL WHERE active_event_id = ?').bind(id).run();
+    await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
+  }
+
   return c.json({ success: true });
 });
 
@@ -193,6 +225,7 @@ app.put('/api/admin/events/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
   const b = await c.req.json();
+  const statusVal = b.is_active ? 1 : 0;
 
   await c.env.DB.prepare(
     `UPDATE events SET 
@@ -203,7 +236,7 @@ app.put('/api/admin/events/:id', async (c) => {
       show_nip = ?, show_phone = ?, show_ttd = ?, show_selfie = ?,
       gps_enabled = ?, gps_lat = ?, gps_lng = ?, gps_radius_meters = ?,
       prevent_duplicate = ?, nomor_surat = ?, sign_place_date = ?,
-      sign_title = ?, sign_name = ?, sign_nip = ?
+      sign_title = ?, sign_name = ?, sign_nip = ?, is_active = ?
      WHERE id = ?`
   )
     .bind(
@@ -235,9 +268,15 @@ app.put('/api/admin/events/:id', async (c) => {
       b.sign_title || '',
       b.sign_name || '',
       b.sign_nip || '',
+      statusVal,
       id
     )
     .run();
+
+  if (!statusVal) {
+    await c.env.DB.prepare('UPDATE global_config SET active_event_id = NULL WHERE active_event_id = ?').bind(id).run();
+    await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
+  }
 
   if (b.new_pin && b.new_pin.trim().length >= 4) {
     await c.env.DB.prepare('UPDATE global_config SET admin_pin = ? WHERE id = 1')
@@ -253,6 +292,7 @@ app.delete('/api/admin/events/:id', async (c) => {
   const id = Number(c.req.param('id'));
   await c.env.DB.prepare('DELETE FROM attendances WHERE event_id = ?').bind(id).run();
   await c.env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare('UPDATE global_config SET active_event_id = NULL WHERE active_event_id = ?').bind(id).run();
   await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
   return c.json({ success: true });
 });
