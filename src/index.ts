@@ -7,11 +7,74 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
+// Helper: Cek apakah acara sedang dalam rentang waktu buka (WIB / UTC+7)
+function checkEventSchedule(ev: any): { open: boolean; reason?: string } {
+  if (!ev || !ev.is_active) {
+    return { open: false, reason: 'Sesi daftar hadir telah dinonaktifkan / ditutup oleh panitia.' };
+  }
+  if (!ev.start_time && !ev.end_time) {
+    return { open: true };
+  }
+
+  // Waktu sekarang dalam WIB (UTC+7)
+  const nowUtc = new Date();
+  const wibDate = new Date(nowUtc.getTime() + 7 * 3600 * 1000);
+  const todayStr = wibDate.toISOString().slice(0, 10);
+  const nowTime = wibDate.toISOString().slice(11, 16); // HH:MM
+
+  if (ev.event_date && todayStr < ev.event_date) {
+    return {
+      open: false,
+      reason: `Daftar hadir baru akan dibuka pada tanggal ${ev.event_date}${ev.start_time ? ' pukul ' + ev.start_time + ' WIB' : ''}.`
+    };
+  }
+  if (ev.event_date && todayStr > ev.event_date && ev.end_time) {
+    return {
+      open: false,
+      reason: `Batas waktu pengisian daftar hadir telah berakhir pada ${ev.event_date} pukul ${ev.end_time} WIB.`
+    };
+  }
+  if (ev.event_date === todayStr || !ev.event_date) {
+    if (ev.start_time && nowTime < ev.start_time) {
+      return {
+        open: false,
+        reason: `Sesi daftar hadir belum dibuka. Jadwal buka: pukul ${ev.start_time} WIB.`
+      };
+    }
+    if (ev.end_time && nowTime > ev.end_time) {
+      return {
+        open: false,
+        reason: `Sesi daftar hadir telah ditutup otomatis pada pukul ${ev.end_time} WIB.`
+      };
+    }
+  }
+  return { open: true };
+}
+
+// Helper: Parse daftar undangan CSV/baris menjadi array objek
+function parseInvitedList(raw: string) {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
+      const parts = line.split(sep).map((p) => p.trim());
+      return {
+        nama: parts[0] || '',
+        instansi: parts[1] || '',
+        jabatan: parts[2] || ''
+      };
+    })
+    .filter((item) => item.nama.length > 0);
+}
+
 app.get('/', (c) => {
   return c.html(renderHTML());
 });
 
-// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) & Validasi Status Aktif Event
+// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) + Status Jadwal + Daftar Autocomplete
 app.get('/api/public-events', async (c) => {
   const eventParam = c.req.query('event');
   const cfg: any = await c.env.DB.prepare(
@@ -33,14 +96,25 @@ app.get('/api/public-events', async (c) => {
     )
       .bind(...slotIds)
       .all();
-    activeEvents = results || [];
+    activeEvents = (results || []).map((ev: any) => ({
+      ...ev,
+      schedule_status: checkEventSchedule(ev),
+      invited_parsed: parseInvitedList(ev.invited_list)
+    }));
   }
 
   let selectedEvent: any = null;
   if (eventParam) {
-    selectedEvent = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?')
+    const rawEv: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?')
       .bind(Number(eventParam))
       .first();
+    if (rawEv) {
+      selectedEvent = {
+        ...rawEv,
+        schedule_status: checkEventSchedule(rawEv),
+        invited_parsed: parseInvitedList(rawEv.invited_list)
+      };
+    }
   }
   if (!selectedEvent && activeEvents.length > 0) {
     selectedEvent = activeEvents.find((e: any) => e.id === id1) || activeEvents[0];
@@ -63,7 +137,7 @@ app.post('/api/verify-pin', async (c) => {
   return c.json({ success: true });
 });
 
-// Simpan Kehadiran + Cek Status Aktif Event & Anti-Duplikat
+// Simpan Kehadiran + Cek Jadwal, Wajib Undangan, Anti-Duplikat & Kembalikan ID Tiket
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
   const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
@@ -75,8 +149,25 @@ app.post('/api/attendance', async (c) => {
   const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
   if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
 
-  if (!event.is_active) {
-    return c.json({ error: 'Maaf, daftar hadir untuk acara ini sudah dinonaktifkan / ditutup oleh panitia.' }, 403);
+  const sched = checkEventSchedule(event);
+  if (!sched.open) {
+    return c.json({ error: sched.reason || 'Daftar hadir sedang ditutup.' }, 403);
+  }
+
+  // Cek jika mode wajib terdaftar pada daftar undangan aktif
+  if (event.restrict_to_invited) {
+    const invited = parseInvitedList(event.invited_list);
+    if (invited.length > 0) {
+      const matched = invited.some(
+        (inv) => inv.nama.toLowerCase().trim() === nama.toLowerCase().trim()
+      );
+      if (!matched) {
+        return c.json(
+          { error: `Nama "${nama.trim()}" tidak tercantum dalam daftar undangan acara ini.` },
+          403
+        );
+      }
+    }
   }
 
   if (event.prevent_duplicate) {
@@ -98,7 +189,7 @@ app.post('/api/attendance', async (c) => {
     return c.json({ error: 'Foto wajah (selfie) wajib diambil.' }, 400);
   }
 
-  await c.env.DB.prepare(
+  const ins = await c.env.DB.prepare(
     `INSERT INTO attendances (event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
@@ -115,7 +206,27 @@ app.post('/api/attendance', async (c) => {
     )
     .run();
 
-  return c.json({ success: true });
+  const wibNow = new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' WIB';
+
+  return c.json({
+    success: true,
+    ticket: {
+      attendance_id: ins.meta.last_row_id,
+      ticket_code: `HDR-${event_id}-${ins.meta.last_row_id}`,
+      nama: nama.trim(),
+      instansi: instansi || '-',
+      jabatan: jabatan || '-',
+      event_title: event.title,
+      organizer: event.organizer,
+      event_date: event.event_date,
+      location_name: event.location_name,
+      timestamp: wibNow,
+      enable_certificate: !!event.enable_certificate,
+      sign_name: event.sign_name || '',
+      sign_title: event.sign_title || '',
+      sign_nip: event.sign_nip || ''
+    }
+  });
 });
 
 async function verifyPin(c: any) {
@@ -164,8 +275,8 @@ app.post('/api/admin/events', async (c) => {
   const { title, organizer, event_date, location_name } = await c.req.json();
 
   const res = await c.env.DB.prepare(
-    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled, prevent_duplicate, is_active)
-     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0, 1, 1)`
+    `INSERT INTO events (title, organizer, event_date, location_name, instansi_mode, jabatan_mode, show_ttd, show_selfie, gps_enabled, prevent_duplicate, is_active, print_zigzag)
+     VALUES (?, ?, ?, ?, 'text', 'text', 1, 0, 0, 1, 1, 1)`
   )
     .bind(
       title || 'Kegiatan Baru',
@@ -175,35 +286,26 @@ app.post('/api/admin/events', async (c) => {
     )
     .run();
 
-  const newId = res.meta.last_row_id;
-  return c.json({ success: true, id: newId });
+  return c.json({ success: true, id: res.meta.last_row_id });
 });
 
-// Admin: Atur Slot Event Aktif (Bisa Aktifkan atau Nonaktifkan Slot 1 & Slot 2)
 app.put('/api/admin/active-slots', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const { slot, event_id } = await c.req.json();
   const val = event_id ? Number(event_id) : null;
 
   if (slot === 1) {
-    await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1')
-      .bind(val)
-      .run();
+    await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1').bind(val).run();
   } else if (slot === 2) {
-    await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = ? WHERE id = 1')
-      .bind(val)
-      .run();
+    await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = ? WHERE id = 1').bind(val).run();
   }
 
-  // Pastikan jika dipasangkan ke slot, is_active pada event tersebut bernilai 1
   if (val) {
     await c.env.DB.prepare('UPDATE events SET is_active = 1 WHERE id = ?').bind(val).run();
   }
-
   return c.json({ success: true });
 });
 
-// Admin: Toggle Cepat Aktif / Nonaktif Event Tertentu
 app.put('/api/admin/events/:id/toggle-active', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
@@ -212,12 +314,10 @@ app.put('/api/admin/events/:id/toggle-active', async (c) => {
 
   await c.env.DB.prepare('UPDATE events SET is_active = ? WHERE id = ?').bind(statusVal, id).run();
 
-  // Jika dinonaktifkan, otomatis lepaskan dari Slot 1 / Slot 2 jika sedang terpasang
   if (!statusVal) {
     await c.env.DB.prepare('UPDATE global_config SET active_event_id = NULL WHERE active_event_id = ?').bind(id).run();
     await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
   }
-
   return c.json({ success: true });
 });
 
@@ -230,9 +330,11 @@ app.put('/api/admin/events/:id', async (c) => {
   await c.env.DB.prepare(
     `UPDATE events SET 
       title = ?, organizer = ?, kop_header_top = ?, kop_address = ?,
-      event_date = ?, location_name = ?, theme_color = ?, logo_base64 = ?,
+      event_date = ?, start_time = ?, end_time = ?, location_name = ?,
+      theme_color = ?, logo_base64 = ?,
       instansi_mode = ?, instansi_label = ?, instansi_options = ?,
       jabatan_mode = ?, jabatan_label = ?, jabatan_options = ?,
+      invited_list = ?, restrict_to_invited = ?, enable_certificate = ?, print_zigzag = ?,
       show_nip = ?, show_phone = ?, show_ttd = ?, show_selfie = ?,
       gps_enabled = ?, gps_lat = ?, gps_lng = ?, gps_radius_meters = ?,
       prevent_duplicate = ?, nomor_surat = ?, sign_place_date = ?,
@@ -245,6 +347,8 @@ app.put('/api/admin/events/:id', async (c) => {
       b.kop_header_top,
       b.kop_address,
       b.event_date,
+      b.start_time || '',
+      b.end_time || '',
       b.location_name,
       b.theme_color || 'emerald',
       b.logo_base64 || '',
@@ -254,6 +358,10 @@ app.put('/api/admin/events/:id', async (c) => {
       b.jabatan_mode,
       b.jabatan_label,
       b.jabatan_options,
+      b.invited_list || '',
+      b.restrict_to_invited ? 1 : 0,
+      b.enable_certificate ? 1 : 0,
+      b.print_zigzag ? 1 : 0,
       b.show_nip ? 1 : 0,
       b.show_phone ? 1 : 0,
       b.show_ttd ? 1 : 0,
