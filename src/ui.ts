@@ -1,12 +1,5 @@
-export function renderHTML() {
-  return `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>E-Presensi Digital Multi-Acara</title>
+const SHARED_STYLES = `
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -146,12 +139,25 @@ export function renderHTML() {
       #print-signature-block { page-break-inside: avoid !important; }
     }
   </style>
+`;
+
+// =========================================================================
+// 1. HALAMAN PENGUNJUNG (/) — TANPA INPUT PASSWORD / LOGIN ADMIN
+// =========================================================================
+export function renderVisitorHTML() {
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daftar Hadir Kegiatan — E-Presensi Digital</title>
+  ${SHARED_STYLES}
 </head>
 <body class="p-4 md:p-8" data-theme="emerald">
-  <div class="max-w-5xl mx-auto">
+  <div class="max-w-2xl mx-auto">
     
-    <!-- Header Dinamis -->
-    <header class="neu-card p-6 mb-6 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
+    <!-- Header Acara -->
+    <header class="neu-card p-6 mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
       <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img id="header-logo" src="" alt="Logo Acara" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
         <div>
@@ -168,25 +174,12 @@ export function renderHTML() {
         </div>
       </div>
 
-      <div id="normal-nav-tabs" class="neu-inset p-1.5 flex gap-2 shrink-0">
-        <button id="tab-pengunjung" onclick="switchView('pengunjung')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent">
-          Form Pengunjung
-        </button>
-        <button id="tab-admin" onclick="switchView('admin')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all">
-          Dashboard Admin
-        </button>
-      </div>
-
-      <div id="kiosk-unlock-bar" class="hidden shrink-0">
-        <button onclick="openUnlockKioskModal()" class="neu-btn px-4 py-2.5 text-xs font-bold text-slate-700 flex items-center gap-1.5">
-          🔓 Buka Kunci Kiosk
-        </button>
-      </div>
+      <a id="admin-entry-link" href="/admin" class="neu-btn px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 shrink-0">
+        ⚙️ Admin
+      </a>
     </header>
 
-    <!-- ================= VIEW 1: DASHBOARD PENGUNJUNG ================= -->
-    <main id="view-pengunjung" class="fade-slide max-w-2xl mx-auto">
-      
+    <main class="fade-slide">
       <!-- Pemilih 2 Event Aktif Bersamaan -->
       <div id="dual-event-switcher" class="hidden neu-card p-4 mb-6">
         <p class="text-xs font-bold text-slate-600 mb-2.5 text-center">📌 Terdapat 2 Kegiatan Aktif Hari Ini — Pilih Kegiatan yang Anda Ikuti:</p>
@@ -204,7 +197,7 @@ export function renderHTML() {
         </p>
       </div>
 
-      <!-- Layar Bukti Kehadiran & E-Sertifikat Instan (Muncul Setelah Sukses Absen) -->
+      <!-- Layar Bukti Kehadiran & E-Sertifikat Instan -->
       <div id="ticket-success-box" class="hidden neu-card p-6 md:p-8 text-center space-y-5 fade-slide">
         <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto text-3xl font-bold">
           ✅
@@ -326,488 +319,12 @@ export function renderHTML() {
         </form>
       </div>
     </main>
-
-    <!-- ================= VIEW 2: DASHBOARD ADMIN ================= -->
-    <section id="view-admin" class="hidden fade-slide">
-      <div id="admin-login-box" class="neu-card p-8 max-w-md mx-auto text-center">
-        <div class="w-14 h-14 rounded-2xl accent-badge flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
-          🔒
-        </div>
-        <h2 class="text-xl font-bold text-slate-800 mb-1">Panel Kontrol Admin</h2>
-        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, jadwal, undangan, QR Code, dan mode kiosk</p>
-        <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
-        <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
-      </div>
-
-      <div id="admin-panel" class="hidden space-y-6">
-        
-        <!-- Kop Surat Resmi (Hanya muncul saat Print/PDF) -->
-        <div class="print-only mb-5">
-          <div class="flex items-center justify-center gap-4 border-b-4 border-double border-slate-900 pb-3">
-            <img id="print-logo" src="" alt="Logo" class="hidden w-16 h-16 object-contain" />
-            <div class="text-center">
-              <h2 id="print-kop-top" class="text-base font-bold uppercase leading-snug">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
-              <h3 id="print-organizer" class="text-lg font-bold uppercase leading-snug">-</h3>
-              <p id="print-address" class="text-xs mt-0.5">-</p>
-            </div>
-          </div>
-          <div class="text-center mt-4">
-            <div class="text-sm font-bold underline uppercase" id="print-title">DAFTAR HADIR KEGIATAN</div>
-            <div id="print-nomor-surat" class="hidden text-xs font-semibold mt-0.5">Nomor: -</div>
-            <div class="text-xs mt-1">Tanggal: <span id="print-date">-</span> | Tempat: <span id="print-location">-</span></div>
-          </div>
-        </div>
-
-        <!-- Bar Pemilih Acara, QR Code & Kunci Kiosk -->
-        <div class="neu-card p-5 flex flex-col lg:flex-row justify-between items-center gap-4 no-print">
-          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            <span class="text-xs font-bold text-slate-500">Acara:</span>
-            <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 lg:w-64"></select>
-            <button onclick="createNewEventPrompt()" class="neu-btn px-3 py-2 text-xs font-bold accent-text" title="Buat Acara Baru">
-              + Baru
-            </button>
-          </div>
-
-          <div class="flex flex-wrap justify-center gap-2 shrink-0">
-            <button onclick="openQRModal()" class="neu-btn px-3.5 py-2 text-xs font-bold text-slate-800">
-              📲 QR Code
-            </button>
-            <button onclick="enableKioskMode()" class="neu-btn px-3.5 py-2 text-xs font-bold text-amber-800">
-              🔒 Kunci Kiosk
-            </button>
-            <button id="subtab-rekap" onclick="switchAdminSubTab('rekap')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent">
-              📋 Rekap
-            </button>
-            <button id="subtab-customizer" onclick="switchAdminSubTab('customizer')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700">
-              🎛️ Customizer
-            </button>
-          </div>
-        </div>
-
-        <!-- SUB-TAB A: REKAP KEHADIRAN -->
-        <div id="admin-sub-rekap" class="space-y-6">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
-            <div class="neu-card p-4 text-center flex flex-col justify-center">
-              <p class="text-xs text-slate-500">Total Peserta Hadir</p>
-              <p id="stat-total" class="text-3xl font-bold accent-text mt-1">0</p>
-              <div id="stat-invited-summary" class="hidden mt-1.5 text-xs font-semibold text-slate-600"></div>
-            </div>
-            <div class="neu-card p-4 text-center">
-              <p class="text-xs text-slate-500 mb-2">Status & Slot Event di Pengunjung</p>
-              <div id="active-status-area" class="space-y-1.5"></div>
-            </div>
-            <div class="neu-card p-4 flex flex-col justify-center gap-2">
-              <button onclick="window.print()" class="neu-btn-accent py-2 px-3 text-xs font-semibold">🖨️ Cetak / Simpan PDF</button>
-              <button onclick="exportCSV()" class="neu-btn py-2 px-3 text-xs font-semibold accent-text">📥 Export Excel (CSV)</button>
-              <div class="flex items-center justify-between pt-1 px-1 text-[11px] font-semibold text-slate-600">
-                <span>📡 Live Monitor (12d)</span>
-                <label class="wp-switch scale-75 origin-right">
-                  <input type="checkbox" id="tog-live-refresh" onchange="toggleLiveRefresh()" checked />
-                  <span class="wp-slider"></span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <!-- Panel Daftar Peserta Belum Hadir (Muncul Jika Daftar Undangan Diisi) -->
-          <div id="unattended-panel" class="hidden neu-card p-5 no-print">
-            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-              <h4 class="font-bold text-sm text-rose-800">⏳ Daftar Undangan Belum Hadir (<span id="unattended-count">0</span> orang)</h4>
-              <button onclick="copyUnattendedNames()" class="neu-btn px-3 py-1.5 text-xs font-bold text-slate-700">
-                📋 Salin Nama untuk Pengingat WA
-              </button>
-            </div>
-            <div id="unattended-list-chips" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto"></div>
-          </div>
-
-          <div class="neu-card p-6 overflow-x-auto">
-            <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 no-print">
-              <div class="flex items-center gap-3">
-                <h3 class="font-bold text-lg text-slate-800">Daftar Peserta Hadir</h3>
-                <span id="print-mode-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold accent-badge">Mode SPJ Zig-Zag</span>
-              </div>
-              <input type="text" id="search-attendee" oninput="renderFilteredTable()" placeholder="🔍 Cari nama / lembaga / jabatan..." class="neu-inset px-4 py-2 text-xs w-full sm:w-64" />
-            </div>
-
-            <table class="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr id="table-head-row" class="border-b-2 border-slate-400/30 text-slate-800 bg-white/40"></tr>
-              </thead>
-              <tbody id="table-body" class="divide-y divide-slate-300/50"></tbody>
-            </table>
-
-            <!-- Blok Pengesahan TTD Resmi -->
-            <div id="print-signature-block" class="print-only mt-8">
-              <div class="flex justify-end pr-6">
-                <div class="text-left text-xs leading-relaxed min-w-[220px]">
-                  <div id="print-sign-place-date">Jember, 26 November 2026</div>
-                  <div id="print-sign-title" class="font-semibold">Ketua KKM MTsN 2 Jember,</div>
-                  <div class="h-16"></div>
-                  <div id="print-sign-name" class="font-bold underline uppercase">-</div>
-                  <div id="print-sign-nip">NIP. -</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- SUB-TAB B: WORDPRESS-STYLE CUSTOMIZER -->
-        <div id="admin-sub-customizer" class="hidden space-y-6 no-print">
-          <div class="neu-card p-6 space-y-6">
-            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
-              <div>
-                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Jadwal, Undangan & Cetak</h3>
-                <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
-              </div>
-              <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
-                🗑️ Hapus Acara Ini
-              </button>
-            </div>
-
-            <!-- Sakelar Utama Status Event (Aktif / Nonaktif) -->
-            <div class="p-4 rounded-2xl bg-white/60 border border-emerald-600/20 flex justify-between items-center">
-              <div>
-                <div class="font-bold text-sm text-slate-800">🟢 Status Event Aktif (Buka Formulir Kehadiran)</div>
-                <div class="text-xs text-slate-500">Matikan sakelar ini untuk menonaktifkan / menutup daftar hadir acara ini secara penuh.</div>
-              </div>
-              <label class="wp-switch">
-                <input type="checkbox" id="tog-event-active" />
-                <span class="wp-slider"></span>
-              </label>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Judul Acara</label>
-                <input type="text" id="cust-title" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Instansi Penyelenggara</label>
-                <input type="text" id="cust-organizer" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Baris Atas Kop Surat (Cetak)</label>
-                <input type="text" id="cust-kop-top" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Alamat Kop Surat (Cetak)</label>
-                <input type="text" id="cust-kop-address" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Surat / Lampiran (Opsional Cetak)</label>
-                <input type="text" id="cust-nomor-surat" placeholder="Kosongkan jika tidak perlu nomor surat" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Pelaksanaan</label>
-                <input type="date" id="cust-date" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Buka Otomatis (WIB - Opsional)</label>
-                <input type="time" id="cust-start-time" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Tutup Otomatis (WIB - Opsional)</label>
-                <input type="time" id="cust-end-time" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Tempat Kegiatan</label>
-                <input type="text" id="cust-location" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Tema Warna Neumorphism</label>
-                <select id="cust-theme" class="neu-inset w-full px-4 py-2.5">
-                  <option value="emerald">Hijau Emerald (Default Madrasah)</option>
-                  <option value="teal">Hijau Tosca / Teal</option>
-                  <option value="blue">Biru Profesional</option>
-                  <option value="amber">Emas / Cokelat Hangat</option>
-                </select>
-              </div>
-              <div class="md:col-span-2">
-                <label class="block text-xs font-bold text-slate-600 mb-1">Ganti PIN Admin Global (Opsional)</label>
-                <input type="text" id="cust-pin" placeholder="Kosongkan jika tidak ingin mengubah PIN" class="neu-inset w-full px-4 py-2.5" />
-              </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 flex flex-col sm:flex-row items-center gap-4">
-              <div class="w-16 h-16 rounded-2xl neu-inset flex items-center justify-center p-1.5 shrink-0">
-                <img id="cust-logo-preview" src="" class="hidden max-w-full max-h-full object-contain" />
-                <span id="cust-logo-placeholder" class="text-[11px] text-slate-400 text-center">No Logo</span>
-              </div>
-              <div class="flex-1 text-center sm:text-left">
-                <label class="block text-xs font-bold text-slate-700 mb-1">Logo Acara (Otomatis PNG Transparan)</label>
-                <input type="file" accept="image/*" onchange="processLogoToTransparentPNG(event)" class="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white cursor-pointer" />
-              </div>
-            </div>
-
-            <!-- Manajemen Daftar Undangan / Peserta (Import CSV + Autocomplete + Rekap Belum Hadir) -->
-            <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
-              <div class="flex flex-wrap justify-between items-center gap-2">
-                <div>
-                  <div class="font-bold text-sm text-slate-800">📋 Daftar Undangan / Peserta Terdaftar (Opsional)</div>
-                  <div class="text-slate-500">Format per baris: <code>Nama Lengkap, Asal Lembaga, Jabatan</code>. Mengaktifkan autocomplete & rekap belum hadir.</div>
-                </div>
-                <label class="neu-btn px-3 py-1.5 font-bold accent-text cursor-pointer">
-                  📂 Impor File CSV/TXT
-                  <input type="file" accept=".csv,.txt" onchange="importInvitedCSV(event)" class="hidden" />
-                </label>
-              </div>
-              <textarea id="cust-invited-list" rows="4" placeholder="Contoh:&#10;Drs. H. Ahmad Fauzi, MTs. Al-Qodiri I Jember, Kepala Madrasah&#10;Siti Aminah S.Pd., MTsN 2 Jember, Waka Kurikulum" class="neu-inset w-full p-3 font-mono text-xs"></textarea>
-              <div class="flex justify-between items-center pt-1">
-                <div>
-                  <div class="font-bold text-slate-800">🔐 Wajib Terdaftar di Daftar Undangan</div>
-                  <div class="text-slate-500">Jika aktif, nama di luar daftar undangan di atas akan ditolak saat absen.</div>
-                </div>
-                <label class="wp-switch">
-                  <input type="checkbox" id="tog-restrict-invited" />
-                  <span class="wp-slider"></span>
-                </label>
-              </div>
-            </div>
-
-            <div class="border-t border-slate-400/20 pt-5">
-              <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran, Sertifikat & Format Cetak</h4>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">📑 Format Cetak TTD Zig-Zag (SPJ)</div>
-                    <div class="text-slate-500">Kolom TTD Ganjil Kiri & Genap Kanan saat print</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-zigzag" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">🏆 E-Sertifikat / Piagam Instan</div>
-                    <div class="text-slate-500">Tombol unduh sertifikat otomatis setelah absen</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-certificate" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">🛡️ Cegah Absen Ganda (Anti-Duplikat)</div>
-                    <div class="text-slate-500">Tolak jika nama & instansi sama sudah absen</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-duplicate" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">📷 Absen Foto Wajah (Selfie Live)</div>
-                    <div class="text-slate-500">Kamera depan langsung (kompresi ringan)</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-selfie" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">✍️ Tanda Tangan Digital</div>
-                    <div class="text-slate-500">Canvas tanda tangan layar sentuh</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-ttd" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
-                  <div>
-                    <div class="font-bold text-slate-800">🆔 Kolom NIP / NUPTK / NIK</div>
-                    <div class="text-slate-500">Tampilkan input nomor identitas</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-nip" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center sm:col-span-2">
-                  <div>
-                    <div class="font-bold text-slate-800">📱 Kolom Nomor WhatsApp / HP</div>
-                    <div class="text-slate-500">Tampilkan input kontak peserta</div>
-                  </div>
-                  <label class="wp-switch">
-                    <input type="checkbox" id="tog-phone" />
-                    <span class="wp-slider"></span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-400/20 pt-5 text-xs">
-              <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
-                <div class="font-bold text-sm text-slate-800">Kolom 1 (Asal Lembaga / Kelas)</div>
-                <select id="cust-instansi-mode" class="neu-inset w-full px-3 py-2">
-                  <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
-                  <option value="text">Ketik Teks Bebas</option>
-                  <option value="hidden">Sembunyikan Kolom Ini</option>
-                </select>
-                <input type="text" id="cust-instansi-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
-                <textarea id="cust-instansi-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
-              </div>
-
-              <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
-                <div class="font-bold text-sm text-slate-800">Kolom 2 (Jabatan / Unsur)</div>
-                <select id="cust-jabatan-mode" class="neu-inset w-full px-3 py-2">
-                  <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
-                  <option value="text">Ketik Teks Bebas</option>
-                  <option value="hidden">Sembunyikan Kolom Ini</option>
-                </select>
-                <input type="text" id="cust-jabatan-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
-                <textarea id="cust-jabatan-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
-              </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-white/40 border border-slate-300/60 space-y-3 text-xs">
-              <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF & E-Sertifikat)</div>
-              <p class="text-slate-500">Kosongkan "Nama Pejabat" jika tidak ingin menampilkan blok pengesahan di bawah tabel cetak.</p>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input type="text" id="cust-sign-place-date" placeholder="Tempat & Tanggal (misal: Jember, 26 November 2026)" class="neu-inset px-3 py-2" />
-                <input type="text" id="cust-sign-title" placeholder="Jabatan (misal: Ketua KKM MTsN 2 Jember,)" class="neu-inset px-3 py-2" />
-                <input type="text" id="cust-sign-name" placeholder="Nama Pejabat & Gelar" class="neu-inset px-3 py-2" />
-                <input type="text" id="cust-sign-nip" placeholder="NIP (opsional)" class="neu-inset px-3 py-2" />
-              </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
-              <div class="flex justify-between items-center">
-                <div>
-                  <div class="font-bold text-sm text-slate-800">📍 Pembatasan Jarak Lokasi (GPS Geofencing)</div>
-                  <div class="text-slate-500">Kunci tombol absen jika peserta berada di luar radius lokasi acara.</div>
-                </div>
-                <label class="wp-switch">
-                  <input type="checkbox" id="tog-gps" />
-                  <span class="wp-slider"></span>
-                </label>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
-                <input type="text" id="cust-lat" placeholder="Latitude" class="neu-inset px-3 py-2" />
-                <input type="text" id="cust-lng" placeholder="Longitude" class="neu-inset px-3 py-2" />
-                <input type="number" id="cust-radius" placeholder="Radius (Meter)" class="neu-inset px-3 py-2" />
-                <button type="button" onclick="captureEventGPS()" class="neu-btn px-3 py-2 font-bold accent-text">
-                  📌 Ambil Lokasi Saya
-                </button>
-              </div>
-            </div>
-
-            <button onclick="saveEventCustomization()" class="neu-btn-accent w-full py-3.5 font-bold text-sm">
-              💾 Simpan Semua Pengaturan Acara
-            </button>
-          </div>
-        </div>
-
-      </div>
-    </section>
-  </div>
-
-  <!-- ================= MODAL 1: GENERATOR QR CODE ACARA ================= -->
-  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-    <div class="neu-card max-w-sm w-full p-6 text-center space-y-4 fade-slide">
-      <div class="flex justify-between items-center">
-        <span class="px-3 py-1 text-xs font-bold accent-badge rounded-full">Scan Daftar Hadir</span>
-        <button onclick="closeQRModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
-      </div>
-
-      <div class="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
-        <img id="qr-logo" src="" class="hidden w-12 h-12 object-contain mx-auto" />
-        <div>
-          <h4 id="qr-event-title" class="font-bold text-sm text-slate-800 leading-snug">-</h4>
-          <p id="qr-event-org" class="text-[11px] text-emerald-700 font-semibold mt-0.5">-</p>
-        </div>
-        <div id="qrcode-box" class="py-2 flex justify-center"></div>
-        <p id="qr-url-text" class="text-[10px] text-slate-500 break-all font-mono">-</p>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2.5 text-xs">
-        <button onclick="downloadQRPoster()" class="neu-btn-accent py-2.5 font-bold">📥 Unduh Poster QR</button>
-        <button onclick="closeQRModal()" class="neu-btn py-2.5 font-semibold text-slate-700">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= MODAL 2: BUKA KUNCI MODE KIOSK ================= -->
-  <div id="unlock-kiosk-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-    <div class="neu-card max-w-xs w-full p-6 text-center space-y-4 fade-slide">
-      <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto text-xl font-bold">
-        🔓
-      </div>
-      <div>
-        <h4 class="font-bold text-base text-slate-800">Buka Kunci Mode Kiosk</h4>
-        <p class="text-xs text-slate-500 mt-1">Masukkan PIN Admin untuk kembali mengakses menu pengelolaan.</p>
-      </div>
-      <input type="password" id="unlock-pin-input" placeholder="PIN Admin" class="neu-inset w-full px-4 py-2.5 text-center text-base tracking-widest" />
-      <div class="grid grid-cols-2 gap-2 text-xs">
-        <button onclick="closeUnlockKioskModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
-        <button onclick="confirmUnlockKiosk()" class="neu-btn-accent py-2.5 font-bold">Buka Kunci</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= MODAL 3: EDIT DATA PESERTA ================= -->
-  <div id="edit-att-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-    <div class="neu-card max-w-md w-full p-6 space-y-4 fade-slide">
-      <div class="flex justify-between items-center border-b border-slate-400/20 pb-3">
-        <h4 class="font-bold text-base text-slate-800">✏️ Edit Data Peserta</h4>
-        <button onclick="closeEditModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
-      </div>
-      <input type="hidden" id="edit-att-id" />
-      <div class="space-y-3 text-xs">
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">Nama Lengkap & Gelar</label>
-          <input type="text" id="edit-att-nama" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">Asal Lembaga / Instansi</label>
-          <input type="text" id="edit-att-instansi" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">Jabatan / Unsur</label>
-          <input type="text" id="edit-att-jabatan" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">NIP / Identitas</label>
-            <input type="text" id="edit-att-nip" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">No. HP / WA</label>
-            <input type="text" id="edit-att-phone" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
-          </div>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-2.5 pt-2 text-xs">
-        <button onclick="closeEditModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
-        <button onclick="saveEditedAttendance()" class="neu-btn-accent py-2.5 font-bold">Simpan Perubahan</button>
-      </div>
-    </div>
   </div>
 
   <script>
     let publicActiveEvents = [];
     let activeEvent = null;
-    let primarySlotId = null;
-    let secondarySlotId = null;
     let lastTicketData = null;
-
-    let currentPin = '';
-    let allEvents = [];
-    let managedEventId = null;
-    let currentAttendances = [];
-    let currentUnattended = [];
-    let editLogoBase64 = '';
-    let liveRefreshTimer = null;
 
     let cameraStream = null;
     let capturedSelfieBase64 = '';
@@ -816,140 +333,14 @@ export function renderHTML() {
     let isDrawing = false;
     let hasSigned = false;
 
-    // ================= MANAJEMEN MODE KIOSK =================
-    function applyKioskState() {
+    function applyKioskBadge() {
       const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
-      const normalTabs = document.getElementById('normal-nav-tabs');
-      const unlockBar = document.getElementById('kiosk-unlock-bar');
-      const kioskBadge = document.getElementById('kiosk-badge');
-
-      if (isKiosk) {
-        normalTabs.classList.add('hidden');
-        unlockBar.classList.remove('hidden');
-        kioskBadge.classList.remove('hidden');
-        document.getElementById('view-pengunjung').classList.remove('hidden');
-        document.getElementById('view-admin').classList.add('hidden');
-      } else {
-        normalTabs.classList.remove('hidden');
-        unlockBar.classList.add('hidden');
-        kioskBadge.classList.add('hidden');
-      }
+      document.getElementById('kiosk-badge').classList.toggle('hidden', !isKiosk);
+      document.getElementById('admin-entry-link').innerText = isKiosk ? '🔓 Buka Kiosk' : '⚙️ Admin';
     }
 
-    function enableKioskMode() {
-      if (!confirm('Kunci layar tablet pada Form Pengunjung? Tab Admin akan disembunyikan hingga PIN dimasukkan kembali.')) return;
-      localStorage.setItem('pkkm_kiosk_locked', '1');
-      applyKioskState();
-      loadPublicEvents();
-    }
-
-    function openUnlockKioskModal() {
-      document.getElementById('unlock-pin-input').value = '';
-      document.getElementById('unlock-kiosk-modal').classList.remove('hidden');
-    }
-
-    function closeUnlockKioskModal() {
-      document.getElementById('unlock-kiosk-modal').classList.add('hidden');
-    }
-
-    async function confirmUnlockKiosk() {
-      const pin = document.getElementById('unlock-pin-input').value;
-      const res = await fetch('/api/verify-pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin })
-      });
-      if (!res.ok) return alert('PIN Admin salah!');
-      localStorage.removeItem('pkkm_kiosk_locked');
-      closeUnlockKioskModal();
-      applyKioskState();
-      alert('Mode Kiosk berhasil dibuka.');
-    }
-
-    // ================= GENERATOR QR CODE ACARA =================
-    function openQRModal() {
-      const ev = allEvents.find(e => e.id === managedEventId) || activeEvent;
-      if (!ev) return;
-
-      const eventUrl = window.location.origin + '/?event=' + ev.id;
-      document.getElementById('qr-event-title').innerText = ev.title;
-      document.getElementById('qr-event-org').innerText = ev.organizer;
-      document.getElementById('qr-url-text').innerText = eventUrl;
-
-      const qrLogo = document.getElementById('qr-logo');
-      if (ev.logo_base64) {
-        qrLogo.src = ev.logo_base64;
-        qrLogo.classList.remove('hidden');
-      } else {
-        qrLogo.classList.add('hidden');
-      }
-
-      const box = document.getElementById('qrcode-box');
-      box.innerHTML = '';
-      new QRCode(box, {
-        text: eventUrl,
-        width: 210,
-        height: 210,
-        colorDark: '#064e3b',
-        colorLight: '#ffffff',
-        correctLevel: QRCode.CorrectLevel.H
-      });
-
-      document.getElementById('qr-modal').classList.remove('hidden');
-    }
-
-    function closeQRModal() {
-      document.getElementById('qr-modal').classList.add('hidden');
-    }
-
-    function downloadQRPoster() {
-      const ev = allEvents.find(e => e.id === managedEventId) || activeEvent;
-      const qrCanvas = document.querySelector('#qrcode-box canvas');
-      if (!qrCanvas) return alert('QR Code belum siap.');
-
-      const poster = document.createElement('canvas');
-      poster.width = 600;
-      poster.height = 760;
-      const pCtx = poster.getContext('2d');
-
-      pCtx.fillStyle = '#ffffff';
-      pCtx.fillRect(0, 0, 600, 760);
-      pCtx.strokeStyle = '#059669';
-      pCtx.lineWidth = 12;
-      pCtx.strokeRect(18, 18, 564, 724);
-
-      pCtx.fillStyle = '#059669';
-      pCtx.font = 'bold 20px sans-serif';
-      pCtx.textAlign = 'center';
-      pCtx.fillText('SCAN QR CODE DAFTAR HADIR', 300, 75);
-
-      pCtx.fillStyle = '#0f172a';
-      pCtx.font = 'bold 24px sans-serif';
-      pCtx.fillText((ev?.title || 'Kegiatan').slice(0, 42), 300, 120);
-
-      pCtx.fillStyle = '#475569';
-      pCtx.font = '16px sans-serif';
-      pCtx.fillText((ev?.organizer || '').slice(0, 52), 300, 152);
-
-      pCtx.drawImage(qrCanvas, 135, 195, 330, 330);
-
-      pCtx.fillStyle = '#065f46';
-      pCtx.font = 'bold 18px sans-serif';
-      pCtx.fillText('Arahkan Kamera HP Anda ke QR Code Ini', 300, 580);
-
-      pCtx.fillStyle = '#64748b';
-      pCtx.font = '14px monospace';
-      pCtx.fillText(window.location.origin + '/?event=' + (ev?.id || 1), 300, 620);
-
-      const link = document.createElement('a');
-      link.download = 'QR_Daftar_Hadir_' + (ev?.id || 1) + '.png';
-      link.href = poster.toDataURL('image/png');
-      link.click();
-    }
-
-    // ================= INISIALISASI PENGUNJUNG (2 EVENT, JADWAL, AUTOCOMPLETE) =================
     async function loadPublicEvents(overrideEventId) {
-      applyKioskState();
+      applyKioskBadge();
       const params = new URLSearchParams(window.location.search);
       const targetId = overrideEventId || params.get('event');
       const apiUrl = targetId ? '/api/public-events?event=' + encodeURIComponent(targetId) : '/api/public-events';
@@ -958,8 +349,6 @@ export function renderHTML() {
       const data = await res.json();
 
       publicActiveEvents = data.active_events || [];
-      primarySlotId = data.primary_id;
-      secondarySlotId = data.secondary_id;
       activeEvent = data.selected_event;
 
       const dualBox = document.getElementById('dual-event-switcher');
@@ -1016,7 +405,6 @@ export function renderHTML() {
         hLogo.classList.add('hidden');
       }
 
-      // Validasi Status Aktif & Jadwal Jam Buka-Tutup Otomatis
       const sched = activeEvent.schedule_status || { open: !!activeEvent.is_active };
       if (!sched.open) {
         formCard.classList.add('hidden');
@@ -1050,7 +438,6 @@ export function renderHTML() {
         timeWrap.classList.add('hidden');
       }
 
-      // Isi Datalist Autocomplete dari Daftar Undangan
       const invited = ev.invited_parsed || [];
       const datalist = document.getElementById('invited-datalist');
       const hintBadge = document.getElementById('invited-hint-badge');
@@ -1114,7 +501,6 @@ export function renderHTML() {
       }
     }
 
-    // Autocomplete Lembaga & Jabatan saat nama undangan dipilih
     function handleInvitedAutocomplete() {
       if (!activeEvent || !activeEvent.invited_parsed) return;
       const typed = document.getElementById('field-nama').value.trim().toLowerCase();
@@ -1129,7 +515,6 @@ export function renderHTML() {
 
     loadPublicEvents();
 
-    // ================= VALIDASI JARAK GPS =================
     function calculateHaversine(lat1, lon1, lat2, lon2) {
       const R = 6371e3;
       const p1 = lat1 * Math.PI / 180;
@@ -1188,7 +573,6 @@ export function renderHTML() {
       );
     }
 
-    // ================= KAMERA SELFIE =================
     async function startCamera() {
       capturedSelfieBase64 = '';
       document.getElementById('selfie-preview').classList.add('hidden');
@@ -1238,7 +622,6 @@ export function renderHTML() {
       document.getElementById('btn-retake-selfie').classList.remove('hidden');
     }
 
-    // ================= CANVAS TANDA TANGAN =================
     const canvas = document.getElementById('sig-canvas');
     const ctx = canvas.getContext('2d');
     function resizeCanvas() {
@@ -1278,7 +661,6 @@ export function renderHTML() {
       hasSigned = false;
     }
 
-    // ================= SUBMIT KEHADIRAN + TIKET / E-SERTIFIKAT =================
     document.getElementById('form-absensi').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!activeEvent || !activeEvent.is_active) {
@@ -1326,7 +708,6 @@ export function renderHTML() {
         document.getElementById('btn-retake-selfie').classList.add('hidden');
         document.getElementById('camera-placeholder').classList.remove('hidden');
 
-        // Tampilkan Kartu Bukti Kehadiran
         document.getElementById('ticket-code-badge').innerText = data.ticket.ticket_code;
         document.getElementById('tk-nama').innerText = data.ticket.nama;
         document.getElementById('tk-instansi').innerText = data.ticket.instansi;
@@ -1350,14 +731,12 @@ export function renderHTML() {
       if (activeEvent?.show_ttd) setTimeout(resizeCanvas, 120);
     }
 
-    // Generate & Unduh Gambar Kartu Bukti Hadir atau E-Sertifikat PNG
     function downloadTicketImage(isCert) {
       if (!lastTicketData) return;
       const t = lastTicketData;
       const c = document.createElement('canvas');
 
       if (!isCert) {
-        // Desain Kartu Bukti Kehadiran (Portrait 640x480)
         c.width = 640;
         c.height = 480;
         const g = c.getContext('2d');
@@ -1410,7 +789,6 @@ export function renderHTML() {
         link.href = c.toDataURL('image/png');
         link.click();
       } else {
-        // Desain E-Sertifikat Landscape (1000x700)
         c.width = 1000;
         c.height = 700;
         const g = c.getContext('2d');
@@ -1461,7 +839,6 @@ export function renderHTML() {
         g.font = '16px sans-serif';
         g.fillText(\`Diselenggarakan pada \${t.event_date} bertempat di \${t.location_name}\`, 500, 470);
 
-        // Pengesahan Pejabat
         g.textAlign = 'left';
         g.fillStyle = '#1e293b';
         g.font = '15px sans-serif';
@@ -1479,34 +856,595 @@ export function renderHTML() {
         link.click();
       }
     }
+  </script>
+</body>
+</html>`;
+}
 
-    // ================= NAVIGASI TAB UTAMA =================
-    function switchView(view) {
-      if (localStorage.getItem('pkkm_kiosk_locked') === '1' && view === 'admin') {
-        return openUnlockKioskModal();
-      }
-      const vP = document.getElementById('view-pengunjung');
-      const vA = document.getElementById('view-admin');
-      const tP = document.getElementById('tab-pengunjung');
-      const tA = document.getElementById('tab-admin');
+// =========================================================================
+// 2. HALAMAN DASHBOARD ADMIN (/admin) — TERPISAH DARI HALAMAN PENGUNJUNG
+// =========================================================================
+export function renderAdminHTML() {
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Panel Admin — E-Presensi Digital</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  ${SHARED_STYLES}
+</head>
+<body class="p-4 md:p-8" data-theme="emerald">
+  <div class="max-w-5xl mx-auto">
 
-      if (view === 'pengunjung') {
-        vP.classList.remove('hidden');
-        vA.classList.add('hidden');
-        tP.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent';
-        tA.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all';
-        stopLiveRefresh();
-        loadPublicEvents(activeEvent?.id);
-      } else {
-        vP.classList.add('hidden');
-        vA.classList.remove('hidden');
-        tA.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent';
-        tP.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all';
-        if (currentPin) toggleLiveRefresh();
+    <!-- Header Admin -->
+    <header class="neu-card p-5 mb-6 flex flex-wrap justify-between items-center gap-4 no-print">
+      <div>
+        <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">Panel Kontrol Panitia</span>
+        <h1 class="text-xl font-bold text-slate-800 mt-1">Dashboard Admin E-Presensi</h1>
+      </div>
+      <a href="/" class="neu-btn px-4 py-2.5 text-xs font-bold accent-text">
+        ← Kembali ke Form Pengunjung
+      </a>
+    </header>
+
+    <!-- Kotak Autentikasi PIN -->
+    <div id="admin-login-box" class="neu-card p-8 max-w-md mx-auto text-center fade-slide">
+      <div class="w-14 h-14 rounded-2xl accent-badge flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+        🔒
+      </div>
+      <h2 class="text-xl font-bold text-slate-800 mb-1">Verifikasi PIN Panitia</h2>
+      <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk mengelola acara, rekap kehadiran, dan cetak laporan</p>
+      <input type="password" id="admin-pin-input" onkeydown="if(event.key==='Enter') loginAdmin()" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
+      <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
+    </div>
+
+    <!-- Konten Utama Admin -->
+    <div id="admin-panel" class="hidden space-y-6 fade-slide">
+      
+      <!-- Kop Surat Resmi (Hanya muncul saat Print/PDF) -->
+      <div class="print-only mb-5">
+        <div class="flex items-center justify-center gap-4 border-b-4 border-double border-slate-900 pb-3">
+          <img id="print-logo" src="" alt="Logo" class="hidden w-16 h-16 object-contain" />
+          <div class="text-center">
+            <h2 id="print-kop-top" class="text-base font-bold uppercase leading-snug">KEMENTERIAN AGAMA KABUPATEN JEMBER</h2>
+            <h3 id="print-organizer" class="text-lg font-bold uppercase leading-snug">-</h3>
+            <p id="print-address" class="text-xs mt-0.5">-</p>
+          </div>
+        </div>
+        <div class="text-center mt-4">
+          <div class="text-sm font-bold underline uppercase" id="print-title">DAFTAR HADIR KEGIATAN</div>
+          <div id="print-nomor-surat" class="hidden text-xs font-semibold mt-0.5">Nomor: -</div>
+          <div class="text-xs mt-1">Tanggal: <span id="print-date">-</span> | Tempat: <span id="print-location">-</span></div>
+        </div>
+      </div>
+
+      <!-- Bar Pemilih Acara, QR Code & Kunci Kiosk -->
+      <div class="neu-card p-5 flex flex-col lg:flex-row justify-between items-center gap-4 no-print">
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <span class="text-xs font-bold text-slate-500">Acara:</span>
+          <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 lg:w-64"></select>
+          <button onclick="createNewEventPrompt()" class="neu-btn px-3 py-2 text-xs font-bold accent-text" title="Buat Acara Baru">
+            + Baru
+          </button>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-2 shrink-0">
+          <button onclick="openQRModal()" class="neu-btn px-3.5 py-2 text-xs font-bold text-slate-800">
+            📲 QR Code
+          </button>
+          <button onclick="toggleKioskLock()" id="btn-kiosk-toggle" class="neu-btn px-3.5 py-2 text-xs font-bold text-amber-800">
+            🔒 Kunci Kiosk
+          </button>
+          <button id="subtab-rekap" onclick="switchAdminSubTab('rekap')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent">
+            📋 Rekap
+          </button>
+          <button id="subtab-customizer" onclick="switchAdminSubTab('customizer')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700">
+            🎛️ Customizer
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-TAB A: REKAP KEHADIRAN -->
+      <div id="admin-sub-rekap" class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
+          <div class="neu-card p-4 text-center flex flex-col justify-center">
+            <p class="text-xs text-slate-500">Total Peserta Hadir</p>
+            <p id="stat-total" class="text-3xl font-bold accent-text mt-1">0</p>
+            <div id="stat-invited-summary" class="hidden mt-1.5 text-xs font-semibold text-slate-600"></div>
+          </div>
+          <div class="neu-card p-4 text-center">
+            <p class="text-xs text-slate-500 mb-2">Status & Slot Event di Pengunjung</p>
+            <div id="active-status-area" class="space-y-1.5"></div>
+          </div>
+          <div class="neu-card p-4 flex flex-col justify-center gap-2">
+            <button onclick="window.print()" class="neu-btn-accent py-2 px-3 text-xs font-semibold">🖨️ Cetak / Simpan PDF</button>
+            <button onclick="exportCSV()" class="neu-btn py-2 px-3 text-xs font-semibold accent-text">📥 Export Excel (CSV)</button>
+            <div class="flex items-center justify-between pt-1 px-1 text-[11px] font-semibold text-slate-600">
+              <span>📡 Live Monitor (12d)</span>
+              <label class="wp-switch scale-75 origin-right">
+                <input type="checkbox" id="tog-live-refresh" onchange="toggleLiveRefresh()" checked />
+                <span class="wp-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Daftar Peserta Belum Hadir -->
+        <div id="unattended-panel" class="hidden neu-card p-5 no-print">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h4 class="font-bold text-sm text-rose-800">⏳ Daftar Undangan Belum Hadir (<span id="unattended-count">0</span> orang)</h4>
+            <button onclick="copyUnattendedNames()" class="neu-btn px-3 py-1.5 text-xs font-bold text-slate-700">
+              📋 Salin Nama untuk Pengingat WA
+            </button>
+          </div>
+          <div id="unattended-list-chips" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto"></div>
+        </div>
+
+        <div class="neu-card p-6 overflow-x-auto">
+          <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 no-print">
+            <div class="flex items-center gap-3">
+              <h3 class="font-bold text-lg text-slate-800">Daftar Peserta Hadir</h3>
+              <span id="print-mode-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold accent-badge">Mode SPJ Zig-Zag</span>
+            </div>
+            <input type="text" id="search-attendee" oninput="renderFilteredTable()" placeholder="🔍 Cari nama / lembaga / jabatan..." class="neu-inset px-4 py-2 text-xs w-full sm:w-64" />
+          </div>
+
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr id="table-head-row" class="border-b-2 border-slate-400/30 text-slate-800 bg-white/40"></tr>
+            </thead>
+            <tbody id="table-body" class="divide-y divide-slate-300/50"></tbody>
+          </table>
+
+          <!-- Blok Pengesahan TTD Resmi -->
+          <div id="print-signature-block" class="print-only mt-8">
+            <div class="flex justify-end pr-6">
+              <div class="text-left text-xs leading-relaxed min-w-[220px]">
+                <div id="print-sign-place-date">Jember, 26 November 2026</div>
+                <div id="print-sign-title" class="font-semibold">Ketua KKM MTsN 2 Jember,</div>
+                <div class="h-16"></div>
+                <div id="print-sign-name" class="font-bold underline uppercase">-</div>
+                <div id="print-sign-nip">NIP. -</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB B: WORDPRESS-STYLE CUSTOMIZER -->
+      <div id="admin-sub-customizer" class="hidden space-y-6 no-print">
+        <div class="neu-card p-6 space-y-6">
+          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
+            <div>
+              <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Jadwal, Undangan & Cetak</h3>
+              <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
+            </div>
+            <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
+              🗑️ Hapus Acara Ini
+            </button>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white/60 border border-emerald-600/20 flex justify-between items-center">
+            <div>
+              <div class="font-bold text-sm text-slate-800">🟢 Status Event Aktif (Buka Formulir Kehadiran)</div>
+              <div class="text-xs text-slate-500">Matikan sakelar ini untuk menonaktifkan / menutup daftar hadir acara ini secara penuh.</div>
+            </div>
+            <label class="wp-switch">
+              <input type="checkbox" id="tog-event-active" />
+              <span class="wp-slider"></span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Judul Acara</label>
+              <input type="text" id="cust-title" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Instansi Penyelenggara</label>
+              <input type="text" id="cust-organizer" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Baris Atas Kop Surat (Cetak)</label>
+              <input type="text" id="cust-kop-top" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Alamat Kop Surat (Cetak)</label>
+              <input type="text" id="cust-kop-address" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Surat / Lampiran (Opsional Cetak)</label>
+              <input type="text" id="cust-nomor-surat" placeholder="Kosongkan jika tidak perlu nomor surat" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Pelaksanaan</label>
+              <input type="date" id="cust-date" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Buka Otomatis (WIB - Opsional)</label>
+              <input type="time" id="cust-start-time" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Tutup Otomatis (WIB - Opsional)</label>
+              <input type="time" id="cust-end-time" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tempat Kegiatan</label>
+              <input type="text" id="cust-location" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tema Warna Neumorphism</label>
+              <select id="cust-theme" class="neu-inset w-full px-4 py-2.5">
+                <option value="emerald">Hijau Emerald (Default Madrasah)</option>
+                <option value="teal">Hijau Tosca / Teal</option>
+                <option value="blue">Biru Profesional</option>
+                <option value="amber">Emas / Cokelat Hangat</option>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 mb-1">Ganti PIN Admin Global (Opsional)</label>
+              <input type="text" id="cust-pin" placeholder="Kosongkan jika tidak ingin mengubah PIN" class="neu-inset w-full px-4 py-2.5" />
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 flex flex-col sm:flex-row items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl neu-inset flex items-center justify-center p-1.5 shrink-0">
+              <img id="cust-logo-preview" src="" class="hidden max-w-full max-h-full object-contain" />
+              <span id="cust-logo-placeholder" class="text-[11px] text-slate-400 text-center">No Logo</span>
+            </div>
+            <div class="flex-1 text-center sm:text-left">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Logo Acara (Otomatis PNG Transparan)</label>
+              <input type="file" accept="image/*" onchange="processLogoToTransparentPNG(event)" class="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <div class="font-bold text-sm text-slate-800">📋 Daftar Undangan / Peserta Terdaftar (Opsional)</div>
+                <div class="text-slate-500">Format per baris: <code>Nama Lengkap, Asal Lembaga, Jabatan</code>. Mengaktifkan autocomplete & rekap belum hadir.</div>
+              </div>
+              <label class="neu-btn px-3 py-1.5 font-bold accent-text cursor-pointer">
+                📂 Impor File CSV/TXT
+                <input type="file" accept=".csv,.txt" onchange="importInvitedCSV(event)" class="hidden" />
+              </label>
+            </div>
+            <textarea id="cust-invited-list" rows="4" placeholder="Contoh:&#10;Drs. H. Ahmad Fauzi, MTs. Al-Qodiri I Jember, Kepala Madrasah&#10;Siti Aminah S.Pd., MTsN 2 Jember, Waka Kurikulum" class="neu-inset w-full p-3 font-mono text-xs"></textarea>
+            <div class="flex justify-between items-center pt-1">
+              <div>
+                <div class="font-bold text-slate-800">🔐 Wajib Terdaftar di Daftar Undangan</div>
+                <div class="text-slate-500">Jika aktif, nama di luar daftar undangan di atas akan ditolak saat absen.</div>
+              </div>
+              <label class="wp-switch">
+                <input type="checkbox" id="tog-restrict-invited" />
+                <span class="wp-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-400/20 pt-5">
+            <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran, Sertifikat & Format Cetak</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">📑 Format Cetak TTD Zig-Zag (SPJ)</div>
+                  <div class="text-slate-500">Kolom TTD Ganjil Kiri & Genap Kanan saat print</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-zigzag" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">🏆 E-Sertifikat / Piagam Instan</div>
+                  <div class="text-slate-500">Tombol unduh sertifikat otomatis setelah absen</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-certificate" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">🛡️ Cegah Absen Ganda (Anti-Duplikat)</div>
+                  <div class="text-slate-500">Tolak jika nama & instansi sama sudah absen</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-duplicate" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">📷 Absen Foto Wajah (Selfie Live)</div>
+                  <div class="text-slate-500">Kamera depan langsung (kompresi ringan)</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-selfie" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">✍️ Tanda Tangan Digital</div>
+                  <div class="text-slate-500">Canvas tanda tangan layar sentuh</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-ttd" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                <div>
+                  <div class="font-bold text-slate-800">🆔 Kolom NIP / NUPTK / NIK</div>
+                  <div class="text-slate-500">Tampilkan input nomor identitas</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-nip" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center sm:col-span-2">
+                <div>
+                  <div class="font-bold text-slate-800">📱 Kolom Nomor WhatsApp / HP</div>
+                  <div class="text-slate-500">Tampilkan input kontak peserta</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-phone" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-400/20 pt-5 text-xs">
+            <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
+              <div class="font-bold text-sm text-slate-800">Kolom 1 (Asal Lembaga / Kelas)</div>
+              <select id="cust-instansi-mode" class="neu-inset w-full px-3 py-2">
+                <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
+                <option value="text">Ketik Teks Bebas</option>
+                <option value="hidden">Sembunyikan Kolom Ini</option>
+              </select>
+              <input type="text" id="cust-instansi-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
+              <textarea id="cust-instansi-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
+              <div class="font-bold text-sm text-slate-800">Kolom 2 (Jabatan / Unsur)</div>
+              <select id="cust-jabatan-mode" class="neu-inset w-full px-3 py-2">
+                <option value="dropdown">Pilihan Dropdown (Daftar Khusus)</option>
+                <option value="text">Ketik Teks Bebas</option>
+                <option value="hidden">Sembunyikan Kolom Ini</option>
+              </select>
+              <input type="text" id="cust-jabatan-label" placeholder="Label Kolom" class="neu-inset w-full px-3 py-2" />
+              <textarea id="cust-jabatan-options" rows="3" placeholder="Daftar pilihan dipisah koma" class="neu-inset w-full p-2.5"></textarea>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white/40 border border-slate-300/60 space-y-3 text-xs">
+            <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF & E-Sertifikat)</div>
+            <p class="text-slate-500">Kosongkan "Nama Pejabat" jika tidak ingin menampilkan blok pengesahan di bawah tabel cetak.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input type="text" id="cust-sign-place-date" placeholder="Tempat & Tanggal (misal: Jember, 26 November 2026)" class="neu-inset px-3 py-2" />
+              <input type="text" id="cust-sign-title" placeholder="Jabatan (misal: Ketua KKM MTsN 2 Jember,)" class="neu-inset px-3 py-2" />
+              <input type="text" id="cust-sign-name" placeholder="Nama Pejabat & Gelar" class="neu-inset px-3 py-2" />
+              <input type="text" id="cust-sign-nip" placeholder="NIP (opsional)" class="neu-inset px-3 py-2" />
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
+            <div class="flex justify-between items-center">
+              <div>
+                <div class="font-bold text-sm text-slate-800">📍 Pembatasan Jarak Lokasi (GPS Geofencing)</div>
+                <div class="text-slate-500">Kunci tombol absen jika peserta berada di luar radius lokasi acara.</div>
+              </div>
+              <label class="wp-switch">
+                <input type="checkbox" id="tog-gps" />
+                <span class="wp-slider"></span>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
+              <input type="text" id="cust-lat" placeholder="Latitude" class="neu-inset px-3 py-2" />
+              <input type="text" id="cust-lng" placeholder="Longitude" class="neu-inset px-3 py-2" />
+              <input type="number" id="cust-radius" placeholder="Radius (Meter)" class="neu-inset px-3 py-2" />
+              <button type="button" onclick="captureEventGPS()" class="neu-btn px-3 py-2 font-bold accent-text">
+                📌 Ambil Lokasi Saya
+              </button>
+            </div>
+          </div>
+
+          <button onclick="saveEventCustomization()" class="neu-btn-accent w-full py-3.5 font-bold text-sm">
+            💾 Simpan Semua Pengaturan Acara
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 1: GENERATOR QR CODE ACARA -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-sm w-full p-6 text-center space-y-4 fade-slide">
+      <div class="flex justify-between items-center">
+        <span class="px-3 py-1 text-xs font-bold accent-badge rounded-full">Scan Daftar Hadir</span>
+        <button onclick="closeQRModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
+        <img id="qr-logo" src="" class="hidden w-12 h-12 object-contain mx-auto" />
+        <div>
+          <h4 id="qr-event-title" class="font-bold text-sm text-slate-800 leading-snug">-</h4>
+          <p id="qr-event-org" class="text-[11px] text-emerald-700 font-semibold mt-0.5">-</p>
+        </div>
+        <div id="qrcode-box" class="py-2 flex justify-center"></div>
+        <p id="qr-url-text" class="text-[10px] text-slate-500 break-all font-mono">-</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <button onclick="downloadQRPoster()" class="neu-btn-accent py-2.5 font-bold">📥 Unduh Poster QR</button>
+        <button onclick="closeQRModal()" class="neu-btn py-2.5 font-semibold text-slate-700">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: EDIT DATA PESERTA -->
+  <div id="edit-att-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-md w-full p-6 space-y-4 fade-slide">
+      <div class="flex justify-between items-center border-b border-slate-400/20 pb-3">
+        <h4 class="font-bold text-base text-slate-800">✏️ Edit Data Peserta</h4>
+        <button onclick="closeEditModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+      <input type="hidden" id="edit-att-id" />
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Nama Lengkap & Gelar</label>
+          <input type="text" id="edit-att-nama" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Asal Lembaga / Instansi</label>
+          <input type="text" id="edit-att-instansi" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Jabatan / Unsur</label>
+          <input type="text" id="edit-att-jabatan" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">NIP / Identitas</label>
+            <input type="text" id="edit-att-nip" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">No. HP / WA</label>
+            <input type="text" id="edit-att-phone" class="neu-inset w-full px-3.5 py-2.5 text-sm" />
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-2 text-xs">
+        <button onclick="closeEditModal()" class="neu-btn py-2.5 font-semibold text-slate-600">Batal</button>
+        <button onclick="saveEditedAttendance()" class="neu-btn-accent py-2.5 font-bold">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPin = '';
+    let allEvents = [];
+    let managedEventId = null;
+    let primarySlotId = null;
+    let secondarySlotId = null;
+    let currentAttendances = [];
+    let currentUnattended = [];
+    let editLogoBase64 = '';
+    let liveRefreshTimer = null;
+
+    function updateKioskButtonUI() {
+      const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
+      const btn = document.getElementById('btn-kiosk-toggle');
+      if (btn) {
+        btn.innerText = isKiosk ? '🔓 Buka Kunci Kiosk' : '🔒 Kunci Kiosk';
       }
     }
 
-    // ================= DASHBOARD ADMIN, LIVE MONITOR & REKAP BELUM HADIR =================
+    function toggleKioskLock() {
+      const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
+      if (isKiosk) {
+        localStorage.removeItem('pkkm_kiosk_locked');
+        alert('Mode Kiosk dibuka.');
+      } else {
+        localStorage.setItem('pkkm_kiosk_locked', '1');
+        alert('Mode Kiosk diaktifkan pada perangkat ini.');
+      }
+      updateKioskButtonUI();
+    }
+
+    function openQRModal() {
+      const ev = allEvents.find(e => e.id === managedEventId);
+      if (!ev) return;
+
+      const eventUrl = window.location.origin + '/?event=' + ev.id;
+      document.getElementById('qr-event-title').innerText = ev.title;
+      document.getElementById('qr-event-org').innerText = ev.organizer;
+      document.getElementById('qr-url-text').innerText = eventUrl;
+
+      const qrLogo = document.getElementById('qr-logo');
+      if (ev.logo_base64) {
+        qrLogo.src = ev.logo_base64;
+        qrLogo.classList.remove('hidden');
+      } else {
+        qrLogo.classList.add('hidden');
+      }
+
+      const box = document.getElementById('qrcode-box');
+      box.innerHTML = '';
+      new QRCode(box, {
+        text: eventUrl,
+        width: 210,
+        height: 210,
+        colorDark: '#064e3b',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      document.getElementById('qr-modal').classList.remove('hidden');
+    }
+
+    function closeQRModal() {
+      document.getElementById('qr-modal').classList.add('hidden');
+    }
+
+    function downloadQRPoster() {
+      const ev = allEvents.find(e => e.id === managedEventId);
+      const qrCanvas = document.querySelector('#qrcode-box canvas');
+      if (!qrCanvas) return alert('QR Code belum siap.');
+
+      const poster = document.createElement('canvas');
+      poster.width = 600;
+      poster.height = 760;
+      const pCtx = poster.getContext('2d');
+
+      pCtx.fillStyle = '#ffffff';
+      pCtx.fillRect(0, 0, 600, 760);
+      pCtx.strokeStyle = '#059669';
+      pCtx.lineWidth = 12;
+      pCtx.strokeRect(18, 18, 564, 724);
+
+      pCtx.fillStyle = '#059669';
+      pCtx.font = 'bold 20px sans-serif';
+      pCtx.textAlign = 'center';
+      pCtx.fillText('SCAN QR CODE DAFTAR HADIR', 300, 75);
+
+      pCtx.fillStyle = '#0f172a';
+      pCtx.font = 'bold 24px sans-serif';
+      pCtx.fillText((ev?.title || 'Kegiatan').slice(0, 42), 300, 120);
+
+      pCtx.fillStyle = '#475569';
+      pCtx.font = '16px sans-serif';
+      pCtx.fillText((ev?.organizer || '').slice(0, 52), 300, 152);
+
+      pCtx.drawImage(qrCanvas, 135, 195, 330, 330);
+
+      pCtx.fillStyle = '#065f46';
+      pCtx.font = 'bold 18px sans-serif';
+      pCtx.fillText('Arahkan Kamera HP Anda ke QR Code Ini', 300, 580);
+
+      pCtx.fillStyle = '#64748b';
+      pCtx.font = '14px monospace';
+      pCtx.fillText(window.location.origin + '/?event=' + (ev?.id || 1), 300, 620);
+
+      const link = document.createElement('a');
+      link.download = 'QR_Daftar_Hadir_' + (ev?.id || 1) + '.png';
+      link.href = poster.toDataURL('image/png');
+      link.click();
+    }
+
     async function loginAdmin() {
       const pin = document.getElementById('admin-pin-input').value;
       const res = await fetch('/api/admin/init', {
@@ -1527,15 +1465,19 @@ export function renderHTML() {
       document.getElementById('admin-login-box').classList.add('hidden');
       document.getElementById('admin-panel').classList.remove('hidden');
 
+      updateKioskButtonUI();
       renderEventSelector();
       await switchManagedEvent();
       toggleLiveRefresh();
     }
 
     function toggleLiveRefresh() {
-      stopLiveRefresh();
+      if (liveRefreshTimer) {
+        clearInterval(liveRefreshTimer);
+        liveRefreshTimer = null;
+      }
       const enabled = document.getElementById('tog-live-refresh')?.checked;
-      if (enabled && currentPin && !document.getElementById('view-admin').classList.contains('hidden')) {
+      if (enabled && currentPin) {
         liveRefreshTimer = setInterval(async () => {
           if (!managedEventId || !currentPin) return;
           const res = await fetch('/api/admin/attendances/' + managedEventId, {
@@ -1549,13 +1491,6 @@ export function renderHTML() {
             }
           }
         }, 12000);
-      }
-    }
-
-    function stopLiveRefresh() {
-      if (liveRefreshTimer) {
-        clearInterval(liveRefreshTimer);
-        liveRefreshTimer = null;
       }
     }
 
@@ -1591,6 +1526,8 @@ export function renderHTML() {
     function loadEventIntoAdminUI(eventId, rows) {
       const ev = allEvents.find(e => e.id === eventId);
       if (!ev) return;
+
+      document.body.setAttribute('data-theme', ev.theme_color || 'emerald');
 
       const statusArea = document.getElementById('active-status-area');
       const isSlot1 = ev.id === primarySlotId && ev.is_active;
@@ -1629,7 +1566,6 @@ export function renderHTML() {
       }
       statusArea.innerHTML = slotHTML;
 
-      // Hitung Rekap Undangan vs Belum Hadir
       const invitedList = parseInvitedClient(ev.invited_list || '');
       const invitedSummary = document.getElementById('stat-invited-summary');
       const unattendedPanel = document.getElementById('unattended-panel');
@@ -1712,7 +1648,6 @@ export function renderHTML() {
       document.getElementById('cust-lng').value = ev.gps_lng || '';
       document.getElementById('cust-radius').value = ev.gps_radius_meters || 100;
 
-      // Update Kop Surat & Blok Pengesahan Cetak
       document.getElementById('print-kop-top').innerText = ev.kop_header_top || '';
       document.getElementById('print-organizer').innerText = ev.organizer;
       document.getElementById('print-address').innerText = ev.kop_address || '';
@@ -1796,7 +1731,6 @@ export function renderHTML() {
         if (secondarySlotId === id) secondarySlotId = null;
       }
 
-      await loadPublicEvents();
       renderEventSelector();
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
@@ -1813,12 +1747,10 @@ export function renderHTML() {
         const ev = allEvents.find(e => e.id === eventId);
         if (ev) ev.is_active = 1;
       }
-      await loadPublicEvents();
       renderEventSelector();
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
-    // Render Tabel dengan Dukungan Mode Cetak Standar SPJ Zig-Zag (Ganjil Kiri, Genap Kanan)
     function renderFilteredTable() {
       const ev = allEvents.find(e => e.id === managedEventId);
       if (!ev) return;
@@ -1877,7 +1809,6 @@ export function renderHTML() {
       }).join('');
     }
 
-    // ================= MODAL EDIT PESERTA =================
     function openEditModal(id) {
       const r = currentAttendances.find(item => item.id === id);
       if (!r) return;
@@ -2071,7 +2002,6 @@ export function renderHTML() {
           currentPin = payload.new_pin.trim();
         }
         alert('Kustomisasi acara berhasil disimpan!');
-        await loadPublicEvents(activeEvent?.id);
         await loginAdmin();
       }
     }
@@ -2084,7 +2014,6 @@ export function renderHTML() {
         headers: { 'x-admin-pin': currentPin }
       });
       managedEventId = null;
-      await loadPublicEvents();
       await loginAdmin();
     }
 
