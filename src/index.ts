@@ -7,28 +7,47 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-async function getTargetEvent(db: D1Database, eventIdParam?: string) {
-  if (eventIdParam) {
-    const specific = await db.prepare('SELECT * FROM events WHERE id = ?').bind(Number(eventIdParam)).first();
-    if (specific) return specific;
-  }
-  const cfg: any = await db.prepare('SELECT active_event_id FROM global_config WHERE id = 1').first();
-  const activeId = cfg?.active_event_id || 1;
-  let event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(activeId).first();
-  if (!event) {
-    event = await db.prepare('SELECT * FROM events ORDER BY id ASC LIMIT 1').first();
-  }
-  return event;
-}
-
 app.get('/', (c) => {
   return c.html(renderHTML());
 });
 
-app.get('/api/active-event', async (c) => {
+// API Publik: Ambil Daftar Event yang Sedang Aktif (Maksimal 2 Event Bersamaan) & Event Terpilih
+app.get('/api/public-events', async (c) => {
   const eventParam = c.req.query('event');
-  const event = await getTargetEvent(c.env.DB, eventParam);
-  return c.json(event);
+  const cfg: any = await c.env.DB.prepare(
+    'SELECT active_event_id, second_active_event_id FROM global_config WHERE id = 1'
+  ).first();
+
+  const id1 = cfg?.active_event_id || 1;
+  const id2 = cfg?.second_active_event_id || null;
+
+  const activeIds = [id1];
+  if (id2 && id2 !== id1) activeIds.push(id2);
+
+  // Ambil detail event yang sedang aktif
+  const placeholders = activeIds.map(() => '?').join(',');
+  const { results: activeEvents } = await c.env.DB.prepare(
+    `SELECT * FROM events WHERE id IN (${placeholders}) ORDER BY id ASC`
+  )
+    .bind(...activeIds)
+    .all();
+
+  let selectedEvent: any = null;
+  if (eventParam) {
+    selectedEvent = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?')
+      .bind(Number(eventParam))
+      .first();
+  }
+  if (!selectedEvent) {
+    selectedEvent = activeEvents.find((e: any) => e.id === id1) || activeEvents[0];
+  }
+
+  return c.json({
+    active_events: activeEvents,
+    selected_event: selectedEvent,
+    primary_id: id1,
+    secondary_id: id2
+  });
 });
 
 app.post('/api/verify-pin', async (c) => {
@@ -52,7 +71,6 @@ app.post('/api/attendance', async (c) => {
   const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
   if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
 
-  // Cek Anti-Duplikat (Nama & Instansi yang sama pada acara ini)
   if (event.prevent_duplicate) {
     const dup = await c.env.DB.prepare(
       'SELECT id FROM attendances WHERE event_id = ? AND LOWER(TRIM(nama)) = LOWER(TRIM(?)) AND LOWER(TRIM(instansi)) = LOWER(TRIM(?))'
@@ -116,6 +134,7 @@ app.post('/api/admin/init', async (c) => {
 
   return c.json({
     active_event_id: targetEventId,
+    second_active_event_id: cfg.second_active_event_id || null,
     events,
     attendances
   });
@@ -149,14 +168,24 @@ app.post('/api/admin/events', async (c) => {
     .run();
 
   const newId = res.meta.last_row_id;
-  await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1').bind(newId).run();
   return c.json({ success: true, id: newId });
 });
 
-app.put('/api/admin/active-event/:id', async (c) => {
+// Admin: Atur Slot Event Aktif (Slot 1 Utama atau Slot 2 Pendamping)
+app.put('/api/admin/active-slots', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
-  const id = Number(c.req.param('id'));
-  await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1').bind(id).run();
+  const { slot, event_id } = await c.req.json();
+
+  if (slot === 1) {
+    await c.env.DB.prepare('UPDATE global_config SET active_event_id = ? WHERE id = 1')
+      .bind(Number(event_id))
+      .run();
+  } else if (slot === 2) {
+    const val = event_id ? Number(event_id) : null;
+    await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = ? WHERE id = 1')
+      .bind(val)
+      .run();
+  }
   return c.json({ success: true });
 });
 
@@ -224,10 +253,10 @@ app.delete('/api/admin/events/:id', async (c) => {
   const id = Number(c.req.param('id'));
   await c.env.DB.prepare('DELETE FROM attendances WHERE event_id = ?').bind(id).run();
   await c.env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
   return c.json({ success: true });
 });
 
-// Admin: Edit Data Peserta (Tanpa Menghapus TTD / Selfie)
 app.put('/api/admin/attendance/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
