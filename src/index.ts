@@ -7,8 +7,12 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// Helper: Ambil Acara Aktif
-async function getActiveEvent(db: D1Database) {
+// Helper: Ambil Acara Aktif atau Berdasarkan Parameter ?event=ID
+async function getTargetEvent(db: D1Database, eventIdParam?: string) {
+  if (eventIdParam) {
+    const specific = await db.prepare('SELECT * FROM events WHERE id = ?').bind(Number(eventIdParam)).first();
+    if (specific) return specific;
+  }
   const cfg: any = await db.prepare('SELECT active_event_id FROM global_config WHERE id = 1').first();
   const activeId = cfg?.active_event_id || 1;
   let event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(activeId).first();
@@ -23,10 +27,21 @@ app.get('/', (c) => {
   return c.html(renderHTML());
 });
 
-// API Publik: Ambil Konfigurasi Acara Aktif
+// API Publik: Ambil Konfigurasi Acara (Mendukung ?event=ID)
 app.get('/api/active-event', async (c) => {
-  const event = await getActiveEvent(c.env.DB);
+  const eventParam = c.req.query('event');
+  const event = await getTargetEvent(c.env.DB, eventParam);
   return c.json(event);
+});
+
+// API Publik: Verifikasi PIN untuk Buka Kunci Mode Kiosk
+app.post('/api/verify-pin', async (c) => {
+  const { pin } = await c.req.json();
+  const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
+  if (!cfg || cfg.admin_pin !== pin) {
+    return c.json({ error: 'PIN salah!' }, 401);
+  }
+  return c.json({ success: true });
 });
 
 // API Publik: Simpan Kehadiran Pengunjung
@@ -111,7 +126,7 @@ app.get('/api/admin/attendances/:eventId', async (c) => {
   return c.json(results);
 });
 
-// Admin: Buat Acara Baru (Clone / Template)
+// Admin: Buat Acara Baru
 app.post('/api/admin/events', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const { title, organizer, event_date, location_name } = await c.req.json();
@@ -133,7 +148,7 @@ app.post('/api/admin/events', async (c) => {
   return c.json({ success: true, id: newId });
 });
 
-// Admin: Set Acara Aktif (Ditampilkan ke Pengunjung)
+// Admin: Set Acara Aktif
 app.put('/api/admin/active-event/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
@@ -141,7 +156,7 @@ app.put('/api/admin/active-event/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Admin: Simpan Kustomisasi Acara (WordPress Customizer)
+// Admin: Simpan Kustomisasi Acara
 app.put('/api/admin/events/:id', async (c) => {
   if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
   const id = Number(c.req.param('id'));
