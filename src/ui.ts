@@ -139,8 +139,11 @@ export function renderHTML() {
       .print-only { display: block !important; }
       body { background: white !important; padding: 0 !important; }
       .neu-card { box-shadow: none !important; border: none !important; background: white !important; padding: 0 !important; border-radius: 0 !important; }
-      table { width: 100% !important; border-collapse: collapse !important; border-radius: 0 !important; }
+      table { width: 100% !important; border-collapse: collapse !important; border-radius: 0 !important; page-break-inside: auto; }
+      tr { page-break-inside: avoid !important; page-break-after: auto; }
+      thead { display: table-header-group; }
       table, th, td { border: 1px solid #334155 !important; }
+      #print-signature-block { page-break-inside: avoid !important; }
     }
   </style>
 </head>
@@ -190,21 +193,55 @@ export function renderHTML() {
         <div id="dual-event-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
 
-      <!-- Layar Pemberitahuan Saat Event Dinonaktifkan / Belum Ada Sesi Dibuka -->
+      <!-- Layar Pemberitahuan Saat Event Dinonaktifkan / Di Luar Jadwal Jam -->
       <div id="event-closed-box" class="hidden neu-card p-8 text-center space-y-3">
         <div class="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto text-3xl font-bold">
-          ⛔
+          ⏳
         </div>
         <h2 id="closed-title" class="text-xl font-bold text-slate-800">Daftar Hadir Ditutup / Nonaktif</h2>
         <p id="closed-desc" class="text-sm text-slate-600 max-w-md mx-auto">
-          Sesi pengisian daftar hadir untuk kegiatan ini telah dinonaktifkan oleh panitia atau belum dibuka.
+          Sesi pengisian daftar hadir untuk kegiatan ini telah dinonaktifkan atau di luar jadwal jam buka.
         </p>
+      </div>
+
+      <!-- Layar Bukti Kehadiran & E-Sertifikat Instan (Muncul Setelah Sukses Absen) -->
+      <div id="ticket-success-box" class="hidden neu-card p-6 md:p-8 text-center space-y-5 fade-slide">
+        <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto text-3xl font-bold">
+          ✅
+        </div>
+        <div>
+          <span id="ticket-code-badge" class="px-3 py-1 rounded-full text-xs font-mono font-bold accent-badge">HDR-0-0</span>
+          <h2 class="text-xl font-bold text-slate-800 mt-2">Kehadiran Berhasil Tercatat!</h2>
+          <p class="text-xs text-slate-500 mt-1">Simpan bukti kehadiran digital ini atau isi presensi untuk peserta berikutnya.</p>
+        </div>
+
+        <div class="neu-inset p-4 text-left text-xs space-y-2 bg-white/50">
+          <div class="flex justify-between"><span class="text-slate-500">Nama Peserta:</span><strong id="tk-nama" class="text-slate-800">-</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Instansi / Lembaga:</span><strong id="tk-instansi" class="text-slate-800">-</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Jabatan:</span><strong id="tk-jabatan" class="text-slate-800">-</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Kegiatan:</span><strong id="tk-event" class="text-slate-800 text-right max-w-[60%]">-</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Waktu Tercatat:</span><strong id="tk-time" class="accent-text">-</strong></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <button type="button" onclick="downloadTicketImage(false)" class="neu-btn py-3 font-bold text-slate-800">
+            🎟️ Unduh Kartu Bukti Hadir
+          </button>
+          <button type="button" id="btn-download-cert" onclick="downloadTicketImage(true)" class="hidden neu-btn-accent py-3 font-bold">
+            🏆 Unduh E-Sertifikat PNG
+          </button>
+        </div>
+
+        <button type="button" onclick="resetAfterTicket()" class="neu-btn w-full py-3 text-xs font-bold accent-text">
+          ➕ Isi Daftar Hadir Peserta Lain
+        </button>
       </div>
 
       <!-- Kartu Formulir Kehadiran -->
       <div id="visitor-form-card" class="neu-card p-6 md:p-8">
-        <div class="flex flex-wrap gap-4 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-sm text-slate-600">
+        <div class="flex flex-wrap gap-3 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-xs sm:text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-date" class="text-slate-800">-</strong></div>
+          <div id="info-time-wrap" class="hidden">⏰ Jadwal: <strong id="info-time" class="accent-text">-</strong></div>
           <div>📍 Tempat: <strong id="info-location" class="text-slate-800">-</strong></div>
         </div>
 
@@ -221,14 +258,18 @@ export function renderHTML() {
         </div>
 
         <form id="form-absensi" class="space-y-5">
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <label class="text-sm font-semibold text-slate-700">Nama Lengkap & Gelar *</label>
+              <span id="invited-hint-badge" class="hidden text-[11px] font-semibold accent-text">✨ Ketik nama untuk isi otomatis</span>
+            </div>
+            <input type="text" id="field-nama" list="invited-datalist" oninput="handleInvitedAutocomplete()" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
+            <datalist id="invited-datalist"></datalist>
+          </div>
+
           <div id="wrap-instansi">
             <label id="lbl-instansi" class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga / Instansi *</label>
             <div id="input-instansi-container"></div>
-          </div>
-
-          <div>
-            <label class="block text-sm font-semibold text-slate-700 mb-2">Nama Lengkap & Gelar *</label>
-            <input type="text" id="field-nama" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
           </div>
 
           <div id="wrap-jabatan">
@@ -293,7 +334,7 @@ export function renderHTML() {
           🔒
         </div>
         <h2 class="text-xl font-bold text-slate-800 mb-1">Panel Kontrol Admin</h2>
-        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, status aktif/nonaktif event, QR Code, dan mode kiosk</p>
+        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, jadwal, undangan, QR Code, dan mode kiosk</p>
         <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
         <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
@@ -349,6 +390,7 @@ export function renderHTML() {
             <div class="neu-card p-4 text-center flex flex-col justify-center">
               <p class="text-xs text-slate-500">Total Peserta Hadir</p>
               <p id="stat-total" class="text-3xl font-bold accent-text mt-1">0</p>
+              <div id="stat-invited-summary" class="hidden mt-1.5 text-xs font-semibold text-slate-600"></div>
             </div>
             <div class="neu-card p-4 text-center">
               <p class="text-xs text-slate-500 mb-2">Status & Slot Event di Pengunjung</p>
@@ -357,12 +399,33 @@ export function renderHTML() {
             <div class="neu-card p-4 flex flex-col justify-center gap-2">
               <button onclick="window.print()" class="neu-btn-accent py-2 px-3 text-xs font-semibold">🖨️ Cetak / Simpan PDF</button>
               <button onclick="exportCSV()" class="neu-btn py-2 px-3 text-xs font-semibold accent-text">📥 Export Excel (CSV)</button>
+              <div class="flex items-center justify-between pt-1 px-1 text-[11px] font-semibold text-slate-600">
+                <span>📡 Live Monitor (12d)</span>
+                <label class="wp-switch scale-75 origin-right">
+                  <input type="checkbox" id="tog-live-refresh" onchange="toggleLiveRefresh()" checked />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
             </div>
+          </div>
+
+          <!-- Panel Daftar Peserta Belum Hadir (Muncul Jika Daftar Undangan Diisi) -->
+          <div id="unattended-panel" class="hidden neu-card p-5 no-print">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h4 class="font-bold text-sm text-rose-800">⏳ Daftar Undangan Belum Hadir (<span id="unattended-count">0</span> orang)</h4>
+              <button onclick="copyUnattendedNames()" class="neu-btn px-3 py-1.5 text-xs font-bold text-slate-700">
+                📋 Salin Nama untuk Pengingat WA
+              </button>
+            </div>
+            <div id="unattended-list-chips" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto"></div>
           </div>
 
           <div class="neu-card p-6 overflow-x-auto">
             <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 no-print">
-              <h3 class="font-bold text-lg text-slate-800">Daftar Peserta Hadir</h3>
+              <div class="flex items-center gap-3">
+                <h3 class="font-bold text-lg text-slate-800">Daftar Peserta Hadir</h3>
+                <span id="print-mode-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold accent-badge">Mode SPJ Zig-Zag</span>
+              </div>
               <input type="text" id="search-attendee" oninput="renderFilteredTable()" placeholder="🔍 Cari nama / lembaga / jabatan..." class="neu-inset px-4 py-2 text-xs w-full sm:w-64" />
             </div>
 
@@ -393,7 +456,7 @@ export function renderHTML() {
           <div class="neu-card p-6 space-y-6">
             <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
               <div>
-                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Modul & Status Event</h3>
+                <h3 class="font-bold text-lg text-slate-800">Customizer Tampilan, Jadwal, Undangan & Cetak</h3>
                 <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
               </div>
               <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
@@ -439,6 +502,14 @@ export function renderHTML() {
                 <input type="date" id="cust-date" class="neu-inset w-full px-4 py-2.5" />
               </div>
               <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Buka Otomatis (WIB - Opsional)</label>
+                <input type="time" id="cust-start-time" class="neu-inset w-full px-4 py-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">⏰ Jam Tutup Otomatis (WIB - Opsional)</label>
+                <input type="time" id="cust-end-time" class="neu-inset w-full px-4 py-2.5" />
+              </div>
+              <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Tempat Kegiatan</label>
                 <input type="text" id="cust-location" class="neu-inset w-full px-4 py-2.5" />
               </div>
@@ -468,9 +539,56 @@ export function renderHTML() {
               </div>
             </div>
 
+            <!-- Manajemen Daftar Undangan / Peserta (Import CSV + Autocomplete + Rekap Belum Hadir) -->
+            <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <div class="font-bold text-sm text-slate-800">📋 Daftar Undangan / Peserta Terdaftar (Opsional)</div>
+                  <div class="text-slate-500">Format per baris: <code>Nama Lengkap, Asal Lembaga, Jabatan</code>. Mengaktifkan autocomplete & rekap belum hadir.</div>
+                </div>
+                <label class="neu-btn px-3 py-1.5 font-bold accent-text cursor-pointer">
+                  📂 Impor File CSV/TXT
+                  <input type="file" accept=".csv,.txt" onchange="importInvitedCSV(event)" class="hidden" />
+                </label>
+              </div>
+              <textarea id="cust-invited-list" rows="4" placeholder="Contoh:&#10;Drs. H. Ahmad Fauzi, MTs. Al-Qodiri I Jember, Kepala Madrasah&#10;Siti Aminah S.Pd., MTsN 2 Jember, Waka Kurikulum" class="neu-inset w-full p-3 font-mono text-xs"></textarea>
+              <div class="flex justify-between items-center pt-1">
+                <div>
+                  <div class="font-bold text-slate-800">🔐 Wajib Terdaftar di Daftar Undangan</div>
+                  <div class="text-slate-500">Jika aktif, nama di luar daftar undangan di atas akan ditolak saat absen.</div>
+                </div>
+                <label class="wp-switch">
+                  <input type="checkbox" id="tog-restrict-invited" />
+                  <span class="wp-slider"></span>
+                </label>
+              </div>
+            </div>
+
             <div class="border-t border-slate-400/20 pt-5">
-              <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran & Keamanan Data</h4>
+              <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran, Sertifikat & Format Cetak</h4>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                  <div>
+                    <div class="font-bold text-slate-800">📑 Format Cetak TTD Zig-Zag (SPJ)</div>
+                    <div class="text-slate-500">Kolom TTD Ganjil Kiri & Genap Kanan saat print</div>
+                  </div>
+                  <label class="wp-switch">
+                    <input type="checkbox" id="tog-zigzag" />
+                    <span class="wp-slider"></span>
+                  </label>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
+                  <div>
+                    <div class="font-bold text-slate-800">🏆 E-Sertifikat / Piagam Instan</div>
+                    <div class="text-slate-500">Tombol unduh sertifikat otomatis setelah absen</div>
+                  </div>
+                  <label class="wp-switch">
+                    <input type="checkbox" id="tog-certificate" />
+                    <span class="wp-slider"></span>
+                  </label>
+                </div>
+
                 <div class="p-3.5 rounded-2xl bg-white/50 flex justify-between items-center">
                   <div>
                     <div class="font-bold text-slate-800">🛡️ Cegah Absen Ganda (Anti-Duplikat)</div>
@@ -553,7 +671,7 @@ export function renderHTML() {
             </div>
 
             <div class="p-4 rounded-2xl bg-white/40 border border-slate-300/60 space-y-3 text-xs">
-              <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF)</div>
+              <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF & E-Sertifikat)</div>
               <p class="text-slate-500">Kosongkan "Nama Pejabat" jika tidak ingin menampilkan blok pengesahan di bawah tabel cetak.</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input type="text" id="cust-sign-place-date" placeholder="Tempat & Tanggal (misal: Jember, 26 November 2026)" class="neu-inset px-3 py-2" />
@@ -681,12 +799,15 @@ export function renderHTML() {
     let activeEvent = null;
     let primarySlotId = null;
     let secondarySlotId = null;
+    let lastTicketData = null;
 
     let currentPin = '';
     let allEvents = [];
     let managedEventId = null;
     let currentAttendances = [];
+    let currentUnattended = [];
     let editLogoBase64 = '';
+    let liveRefreshTimer = null;
 
     let cameraStream = null;
     let capturedSelfieBase64 = '';
@@ -826,7 +947,7 @@ export function renderHTML() {
       link.click();
     }
 
-    // ================= INISIALISASI PENGUNJUNG (MENDUKUNG 2 EVENT & STATUS NONAKTIF) =================
+    // ================= INISIALISASI PENGUNJUNG (2 EVENT, JADWAL, AUTOCOMPLETE) =================
     async function loadPublicEvents(overrideEventId) {
       applyKioskState();
       const params = new URLSearchParams(window.location.search);
@@ -845,8 +966,10 @@ export function renderHTML() {
       const dualBtns = document.getElementById('dual-event-buttons');
       const closedBox = document.getElementById('event-closed-box');
       const formCard = document.getElementById('visitor-form-card');
+      const ticketBox = document.getElementById('ticket-success-box');
 
-      // Kasus 1: Tidak ada event aktif sama sekali di halaman depan
+      ticketBox.classList.add('hidden');
+
       if (!activeEvent) {
         dualBox.classList.add('hidden');
         formCard.classList.add('hidden');
@@ -858,7 +981,6 @@ export function renderHTML() {
         return;
       }
 
-      // Render Pemilih 2 Event Jika Terdapat 2 Event Aktif Bersamaan
       if (publicActiveEvents.length > 1) {
         dualBox.classList.remove('hidden');
         dualBtns.innerHTML = publicActiveEvents.map((ev, idx) => {
@@ -882,7 +1004,6 @@ export function renderHTML() {
         dualBox.classList.add('hidden');
       }
 
-      // Update Header
       document.body.setAttribute('data-theme', activeEvent.theme_color || 'emerald');
       document.getElementById('header-title').innerText = activeEvent.title;
       document.getElementById('header-organizer').innerText = activeEvent.organizer;
@@ -895,16 +1016,16 @@ export function renderHTML() {
         hLogo.classList.add('hidden');
       }
 
-      // Kasus 2: Event spesifik diakses lewat URL/QR, tetapi statusnya NONAKTIF (is_active == 0)
-      if (!activeEvent.is_active) {
+      // Validasi Status Aktif & Jadwal Jam Buka-Tutup Otomatis
+      const sched = activeEvent.schedule_status || { open: !!activeEvent.is_active };
+      if (!sched.open) {
         formCard.classList.add('hidden');
         closedBox.classList.remove('hidden');
-        document.getElementById('closed-title').innerText = 'Daftar Hadir Kegiatan Ini Telah Ditutup';
-        document.getElementById('closed-desc').innerText = 'Pengisian presensi untuk "' + activeEvent.title + '" telah dinonaktifkan oleh panitia.';
+        document.getElementById('closed-title').innerText = 'Daftar Hadir Kegiatan Tidak Tersedia';
+        document.getElementById('closed-desc').innerText = sched.reason || 'Sesi pengisian presensi ditutup.';
         return;
       }
 
-      // Kasus 3: Event Aktif -> Tampilkan Form Normal
       closedBox.classList.add('hidden');
       formCard.classList.remove('hidden');
       applySelectedEventToForm(activeEvent);
@@ -920,6 +1041,26 @@ export function renderHTML() {
     function applySelectedEventToForm(ev) {
       document.getElementById('info-date').innerText = ev.event_date;
       document.getElementById('info-location').innerText = ev.location_name;
+
+      const timeWrap = document.getElementById('info-time-wrap');
+      if (ev.start_time || ev.end_time) {
+        timeWrap.classList.remove('hidden');
+        document.getElementById('info-time').innerText = \`\${ev.start_time || '00:00'} - \${ev.end_time || 'Selesai'} WIB\`;
+      } else {
+        timeWrap.classList.add('hidden');
+      }
+
+      // Isi Datalist Autocomplete dari Daftar Undangan
+      const invited = ev.invited_parsed || [];
+      const datalist = document.getElementById('invited-datalist');
+      const hintBadge = document.getElementById('invited-hint-badge');
+      if (invited.length > 0) {
+        hintBadge.classList.remove('hidden');
+        datalist.innerHTML = invited.map(p => \`<option value="\${p.nama}">\${p.instansi ? p.instansi + ' - ' : ''}\${p.jabatan || ''}</option>\`).join('');
+      } else {
+        hintBadge.classList.add('hidden');
+        datalist.innerHTML = '';
+      }
 
       const wrapInst = document.getElementById('wrap-instansi');
       const contInst = document.getElementById('input-instansi-container');
@@ -972,6 +1113,20 @@ export function renderHTML() {
         document.getElementById('btn-submit').disabled = false;
       }
     }
+
+    // Autocomplete Lembaga & Jabatan saat nama undangan dipilih
+    function handleInvitedAutocomplete() {
+      if (!activeEvent || !activeEvent.invited_parsed) return;
+      const typed = document.getElementById('field-nama').value.trim().toLowerCase();
+      const found = activeEvent.invited_parsed.find(p => p.nama.toLowerCase() === typed);
+      if (!found) return;
+
+      const fInst = document.getElementById('field-instansi');
+      const fJab = document.getElementById('field-jabatan');
+      if (fInst && found.instansi) fInst.value = found.instansi;
+      if (fJab && found.jabatan) fJab.value = found.jabatan;
+    }
+
     loadPublicEvents();
 
     // ================= VALIDASI JARAK GPS =================
@@ -1123,7 +1278,7 @@ export function renderHTML() {
       hasSigned = false;
     }
 
-    // ================= SUBMIT KEHADIRAN =================
+    // ================= SUBMIT KEHADIRAN + TIKET / E-SERTIFIKAT =================
     document.getElementById('form-absensi').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!activeEvent || !activeEvent.is_active) {
@@ -1162,20 +1317,168 @@ export function renderHTML() {
       });
 
       const data = await res.json();
-      if (res.ok) {
-        alert('Terima kasih! Kehadiran Anda pada "' + activeEvent.title + '" berhasil dicatat.');
+      if (res.ok && data.ticket) {
+        lastTicketData = data.ticket;
         document.getElementById('form-absensi').reset();
         clearCanvas();
         capturedSelfieBase64 = '';
         document.getElementById('selfie-preview').classList.add('hidden');
         document.getElementById('btn-retake-selfie').classList.add('hidden');
         document.getElementById('camera-placeholder').classList.remove('hidden');
+
+        // Tampilkan Kartu Bukti Kehadiran
+        document.getElementById('ticket-code-badge').innerText = data.ticket.ticket_code;
+        document.getElementById('tk-nama').innerText = data.ticket.nama;
+        document.getElementById('tk-instansi').innerText = data.ticket.instansi;
+        document.getElementById('tk-jabatan').innerText = data.ticket.jabatan;
+        document.getElementById('tk-event').innerText = data.ticket.event_title;
+        document.getElementById('tk-time').innerText = data.ticket.timestamp;
+        document.getElementById('btn-download-cert').classList.toggle('hidden', !data.ticket.enable_certificate);
+
+        document.getElementById('visitor-form-card').classList.add('hidden');
+        document.getElementById('ticket-success-box').classList.remove('hidden');
       } else {
         alert(data.error || 'Gagal menyimpan kehadiran.');
       }
       btn.disabled = false;
       btn.innerText = 'Simpan Daftar Kehadiran';
     });
+
+    function resetAfterTicket() {
+      document.getElementById('ticket-success-box').classList.add('hidden');
+      document.getElementById('visitor-form-card').classList.remove('hidden');
+      if (activeEvent?.show_ttd) setTimeout(resizeCanvas, 120);
+    }
+
+    // Generate & Unduh Gambar Kartu Bukti Hadir atau E-Sertifikat PNG
+    function downloadTicketImage(isCert) {
+      if (!lastTicketData) return;
+      const t = lastTicketData;
+      const c = document.createElement('canvas');
+
+      if (!isCert) {
+        // Desain Kartu Bukti Kehadiran (Portrait 640x480)
+        c.width = 640;
+        c.height = 480;
+        const g = c.getContext('2d');
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, 640, 480);
+        g.strokeStyle = '#059669';
+        g.lineWidth = 10;
+        g.strokeRect(14, 14, 612, 452);
+
+        g.fillStyle = '#059669';
+        g.fillRect(14, 14, 612, 76);
+        g.fillStyle = '#ffffff';
+        g.font = 'bold 20px sans-serif';
+        g.textAlign = 'center';
+        g.fillText('BUKTI KEHADIRAN DIGITAL', 320, 48);
+        g.font = '13px monospace';
+        g.fillText('KODE VERIFIKASI: ' + t.ticket_code, 320, 72);
+
+        g.fillStyle = '#0f172a';
+        g.textAlign = 'left';
+        g.font = 'bold 18px sans-serif';
+        g.fillText(t.event_title.slice(0, 48), 40, 130);
+        g.fillStyle = '#059669';
+        g.font = 'bold 13px sans-serif';
+        g.fillText(t.organizer.slice(0, 58), 40, 152);
+
+        g.strokeStyle = '#cbd5e1';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(40, 172); g.lineTo(600, 172); g.stroke();
+
+        const rows = [
+          ['Nama Peserta', t.nama],
+          ['Instansi / Lembaga', t.instansi],
+          ['Jabatan', t.jabatan],
+          ['Tanggal & Lokasi', t.event_date + ' | ' + t.location_name],
+          ['Waktu Tercatat', t.timestamp]
+        ];
+        rows.forEach((r, idx) => {
+          const y = 208 + idx * 44;
+          g.fillStyle = '#64748b';
+          g.font = '13px sans-serif';
+          g.fillText(r[0], 40, y);
+          g.fillStyle = '#0f172a';
+          g.font = 'bold 14px sans-serif';
+          g.fillText(': ' + String(r[1]).slice(0, 45), 195, y);
+        });
+
+        const link = document.createElement('a');
+        link.download = 'Bukti_Hadir_' + t.ticket_code + '.png';
+        link.href = c.toDataURL('image/png');
+        link.click();
+      } else {
+        // Desain E-Sertifikat Landscape (1000x700)
+        c.width = 1000;
+        c.height = 700;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fffdf8';
+        g.fillRect(0, 0, 1000, 700);
+
+        g.strokeStyle = '#065f46';
+        g.lineWidth = 16;
+        g.strokeRect(24, 24, 952, 652);
+        g.strokeStyle = '#d97706';
+        g.lineWidth = 3;
+        g.strokeRect(42, 42, 916, 616);
+
+        g.textAlign = 'center';
+        g.fillStyle = '#065f46';
+        g.font = 'bold 18px sans-serif';
+        g.fillText(t.organizer.toUpperCase(), 500, 105);
+
+        g.fillStyle = '#b45309';
+        g.font = 'bold 42px serif';
+        g.fillText('SERTIFIKAT KEHADIRAN', 500, 168);
+
+        g.fillStyle = '#64748b';
+        g.font = '14px monospace';
+        g.fillText('Nomor Verifikasi: ' + t.ticket_code, 500, 198);
+
+        g.fillStyle = '#334155';
+        g.font = '18px sans-serif';
+        g.fillText('Diberikan dengan hormat kepada:', 500, 250);
+
+        g.fillStyle = '#0f172a';
+        g.font = 'bold 34px serif';
+        g.fillText(t.nama, 500, 305);
+
+        g.fillStyle = '#475569';
+        g.font = '17px sans-serif';
+        g.fillText(\`\${t.jabatan} — \${t.instansi}\`, 500, 340);
+
+        g.fillStyle = '#334155';
+        g.font = '18px sans-serif';
+        g.fillText('Telah berpartisipasi aktif sebagai PESERTA dalam kegiatan:', 500, 395);
+
+        g.fillStyle = '#065f46';
+        g.font = 'bold 24px sans-serif';
+        g.fillText(t.event_title, 500, 435);
+
+        g.fillStyle = '#475569';
+        g.font = '16px sans-serif';
+        g.fillText(\`Diselenggarakan pada \${t.event_date} bertempat di \${t.location_name}\`, 500, 470);
+
+        // Pengesahan Pejabat
+        g.textAlign = 'left';
+        g.fillStyle = '#1e293b';
+        g.font = '15px sans-serif';
+        g.fillText(t.sign_title || 'Panitia Pelaksana,', 640, 535);
+        g.font = 'bold 16px sans-serif';
+        g.fillText(t.sign_name || t.organizer, 640, 610);
+        if (t.sign_nip) {
+          g.font = '14px sans-serif';
+          g.fillText('NIP. ' + t.sign_nip, 640, 632);
+        }
+
+        const link = document.createElement('a');
+        link.download = 'E_Sertifikat_' + t.nama.replace(/\\s+/g, '_') + '.png';
+        link.href = c.toDataURL('image/png');
+        link.click();
+      }
+    }
 
     // ================= NAVIGASI TAB UTAMA =================
     function switchView(view) {
@@ -1192,16 +1495,18 @@ export function renderHTML() {
         vA.classList.add('hidden');
         tP.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent';
         tA.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all';
+        stopLiveRefresh();
         loadPublicEvents(activeEvent?.id);
       } else {
         vP.classList.add('hidden');
         vA.classList.remove('hidden');
         tA.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent';
         tP.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all';
+        if (currentPin) toggleLiveRefresh();
       }
     }
 
-    // ================= DASHBOARD ADMIN & NONAKTIF EVENT =================
+    // ================= DASHBOARD ADMIN, LIVE MONITOR & REKAP BELUM HADIR =================
     async function loginAdmin() {
       const pin = document.getElementById('admin-pin-input').value;
       const res = await fetch('/api/admin/init', {
@@ -1223,7 +1528,35 @@ export function renderHTML() {
       document.getElementById('admin-panel').classList.remove('hidden');
 
       renderEventSelector();
-      switchManagedEvent();
+      await switchManagedEvent();
+      toggleLiveRefresh();
+    }
+
+    function toggleLiveRefresh() {
+      stopLiveRefresh();
+      const enabled = document.getElementById('tog-live-refresh')?.checked;
+      if (enabled && currentPin && !document.getElementById('view-admin').classList.contains('hidden')) {
+        liveRefreshTimer = setInterval(async () => {
+          if (!managedEventId || !currentPin) return;
+          const res = await fetch('/api/admin/attendances/' + managedEventId, {
+            headers: { 'x-admin-pin': currentPin }
+          });
+          if (res.ok) {
+            const freshRows = await res.json();
+            if (freshRows.length !== currentAttendances.length) {
+              currentAttendances = freshRows;
+              loadEventIntoAdminUI(managedEventId, currentAttendances);
+            }
+          }
+        }, 12000);
+      }
+    }
+
+    function stopLiveRefresh() {
+      if (liveRefreshTimer) {
+        clearInterval(liveRefreshTimer);
+        liveRefreshTimer = null;
+      }
     }
 
     function renderEventSelector() {
@@ -1246,11 +1579,19 @@ export function renderHTML() {
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
+    function parseInvitedClient(raw) {
+      if (!raw || !raw.trim()) return [];
+      return raw.split(/\\r?\\n/).map(l => l.trim()).filter(Boolean).map(line => {
+        const sep = line.includes(';') ? ';' : line.includes('\\t') ? '\\t' : ',';
+        const parts = line.split(sep).map(p => p.trim());
+        return { nama: parts[0] || '', instansi: parts[1] || '', jabatan: parts[2] || '' };
+      }).filter(x => x.nama.length > 0);
+    }
+
     function loadEventIntoAdminUI(eventId, rows) {
       const ev = allEvents.find(e => e.id === eventId);
       if (!ev) return;
 
-      // Render Kontrol Status Aktif/Nonaktif & Slot Event 1 / Event 2
       const statusArea = document.getElementById('active-status-area');
       const isSlot1 = ev.id === primarySlotId && ev.is_active;
       const isSlot2 = ev.id === secondarySlotId && ev.is_active;
@@ -1288,6 +1629,33 @@ export function renderHTML() {
       }
       statusArea.innerHTML = slotHTML;
 
+      // Hitung Rekap Undangan vs Belum Hadir
+      const invitedList = parseInvitedClient(ev.invited_list || '');
+      const invitedSummary = document.getElementById('stat-invited-summary');
+      const unattendedPanel = document.getElementById('unattended-panel');
+
+      if (invitedList.length > 0) {
+        const attendedSet = new Set(rows.map(r => (r.nama || '').toLowerCase().trim()));
+        currentUnattended = invitedList.filter(inv => !attendedSet.has(inv.nama.toLowerCase().trim()));
+
+        invitedSummary.classList.remove('hidden');
+        invitedSummary.innerText = \`Dari \${invitedList.length} undangan • Belum hadir: \${currentUnattended.length}\`;
+
+        if (currentUnattended.length > 0) {
+          unattendedPanel.classList.remove('hidden');
+          document.getElementById('unattended-count').innerText = currentUnattended.length;
+          document.getElementById('unattended-list-chips').innerHTML = currentUnattended
+            .map(u => \`<span class="px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-900 font-medium">\${u.nama}\${u.instansi ? ' (' + u.instansi + ')' : ''}</span>\`)
+            .join('');
+        } else {
+          unattendedPanel.classList.add('hidden');
+        }
+      } else {
+        currentUnattended = [];
+        invitedSummary.classList.add('hidden');
+        unattendedPanel.classList.add('hidden');
+      }
+
       document.getElementById('tog-event-active').checked = !!ev.is_active;
       document.getElementById('cust-title').value = ev.title;
       document.getElementById('cust-organizer').value = ev.organizer;
@@ -1295,8 +1663,18 @@ export function renderHTML() {
       document.getElementById('cust-kop-address').value = ev.kop_address || '';
       document.getElementById('cust-nomor-surat').value = ev.nomor_surat || '';
       document.getElementById('cust-date').value = ev.event_date;
+      document.getElementById('cust-start-time').value = ev.start_time || '';
+      document.getElementById('cust-end-time').value = ev.end_time || '';
       document.getElementById('cust-location').value = ev.location_name;
       document.getElementById('cust-theme').value = ev.theme_color || 'emerald';
+
+      document.getElementById('cust-invited-list').value = ev.invited_list || '';
+      document.getElementById('tog-restrict-invited').checked = !!ev.restrict_to_invited;
+      document.getElementById('tog-zigzag').checked = ev.print_zigzag !== 0;
+      document.getElementById('tog-certificate').checked = !!ev.enable_certificate;
+
+      document.getElementById('print-mode-badge').innerText =
+        ev.print_zigzag !== 0 ? 'Format Cetak: SPJ Zig-Zag' : 'Format Cetak: Standar';
 
       editLogoBase64 = ev.logo_base64 || '';
       const prev = document.getElementById('cust-logo-preview');
@@ -1379,6 +1757,26 @@ export function renderHTML() {
       renderFilteredTable();
     }
 
+    function copyUnattendedNames() {
+      if (!currentUnattended.length) return;
+      const ev = allEvents.find(e => e.id === managedEventId);
+      const text = \`*Daftar Peserta Belum Mengisi Presensi (\${ev?.title || ''}):*\\n\` +
+        currentUnattended.map((u, i) => \`\${i + 1}. \${u.nama}\${u.instansi ? ' (' + u.instansi + ')' : ''}\`).join('\\n');
+      navigator.clipboard.writeText(text);
+      alert('Daftar nama peserta yang belum hadir berhasil disalin ke clipboard!');
+    }
+
+    function importInvitedCSV(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById('cust-invited-list').value = e.target.result;
+        alert('Daftar undangan berhasil dimuat! Jangan lupa tekan "Simpan Semua Pengaturan Acara".');
+      };
+      reader.readAsText(file);
+    }
+
     async function toggleEventActiveStatus(id, isActive) {
       const msg = isActive
         ? 'Aktifkan kembali event ini?'
@@ -1420,6 +1818,7 @@ export function renderHTML() {
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
+    // Render Tabel dengan Dukungan Mode Cetak Standar SPJ Zig-Zag (Ganjil Kiri, Genap Kanan)
     function renderFilteredTable() {
       const ev = allEvents.find(e => e.id === managedEventId);
       if (!ev) return;
@@ -1431,6 +1830,8 @@ export function renderHTML() {
         (r.jabatan || '').toLowerCase().includes(keyword)
       );
 
+      const useZigZag = ev.show_ttd && ev.print_zigzag !== 0;
+
       const headRow = document.getElementById('table-head-row');
       headRow.innerHTML = \`
         <th class="py-2.5 px-2 text-center w-10">No</th>
@@ -1438,28 +1839,42 @@ export function renderHTML() {
         \${ev.instansi_mode !== 'hidden' ? \`<th class="py-2.5 px-2">\${ev.instansi_label}</th>\` : ''}
         \${ev.jabatan_mode !== 'hidden' ? \`<th class="py-2.5 px-2">\${ev.jabatan_label}</th>\` : ''}
         \${ev.show_selfie ? '<th class="py-2.5 px-2 text-center">Foto Wajah</th>' : ''}
-        \${ev.show_ttd ? '<th class="py-2.5 px-2 text-center">Tanda Tangan</th>' : ''}
+        \${useZigZag ? '<th colspan="2" class="py-2.5 px-2 text-center">Tanda Tangan</th>' : (ev.show_ttd ? '<th class="py-2.5 px-2 text-center">Tanda Tangan</th>' : '')}
         <th class="py-2.5 px-2 text-center no-print">Aksi</th>
       \`;
 
       const tbody = document.getElementById('table-body');
-      tbody.innerHTML = filtered.map((r, i) => \`
-        <tr>
-          <td class="py-2 px-2 text-center">\${i + 1}</td>
-          <td class="py-2 px-2">
-            <div class="font-bold text-slate-800">\${r.nama}</div>
-            \${r.distance_meters !== null ? \`<div class="text-[11px] text-emerald-700 no-print">📍 Jarak: \${r.distance_meters}m</div>\` : ''}
-          </td>
-          \${ev.instansi_mode !== 'hidden' ? \`<td class="py-2 px-2">\${r.instansi}</td>\` : ''}
-          \${ev.jabatan_mode !== 'hidden' ? \`<td class="py-2 px-2">\${r.jabatan}</td>\` : ''}
-          \${ev.show_selfie ? \`<td class="py-2 px-2 text-center"><img src="\${r.selfie_base64}" class="w-12 h-12 rounded-lg object-cover mx-auto" /></td>\` : ''}
-          \${ev.show_ttd ? \`<td class="py-2 px-2 text-center"><img src="\${r.ttd_base64}" class="h-10 mx-auto object-contain" /></td>\` : ''}
-          <td class="py-2 px-2 text-center no-print space-x-2">
-            <button onclick="openEditModal(\${r.id})" class="text-xs text-emerald-700 font-semibold hover:underline">Edit</button>
-            <button onclick="deleteAttendance(\${r.id})" class="text-xs text-rose-600 font-semibold hover:underline">Hapus</button>
-          </td>
-        </tr>
-      \`).join('');
+      tbody.innerHTML = filtered.map((r, i) => {
+        const num = i + 1;
+        const isOdd = num % 2 === 1;
+
+        let ttdCells = '';
+        if (useZigZag) {
+          ttdCells = isOdd
+            ? \`<td class="py-1.5 px-2 text-left align-top w-36"><span class="text-[10px] text-slate-500 mr-1">\${num}.</span><img src="\${r.ttd_base64}" class="h-10 inline-block object-contain" /></td><td class="py-1.5 px-2 w-36"></td>\`
+            : \`<td class="py-1.5 px-2 w-36"></td><td class="py-1.5 px-2 text-left align-top w-36"><span class="text-[10px] text-slate-500 mr-1">\${num}.</span><img src="\${r.ttd_base64}" class="h-10 inline-block object-contain" /></td>\`;
+        } else if (ev.show_ttd) {
+          ttdCells = \`<td class="py-2 px-2 text-center"><img src="\${r.ttd_base64}" class="h-10 mx-auto object-contain" /></td>\`;
+        }
+
+        return \`
+          <tr>
+            <td class="py-2 px-2 text-center">\${num}</td>
+            <td class="py-2 px-2">
+              <div class="font-bold text-slate-800">\${r.nama}</div>
+              \${r.distance_meters !== null ? \`<div class="text-[11px] text-emerald-700 no-print">📍 Jarak: \${r.distance_meters}m</div>\` : ''}
+            </td>
+            \${ev.instansi_mode !== 'hidden' ? \`<td class="py-2 px-2">\${r.instansi}</td>\` : ''}
+            \${ev.jabatan_mode !== 'hidden' ? \`<td class="py-2 px-2">\${r.jabatan}</td>\` : ''}
+            \${ev.show_selfie ? \`<td class="py-2 px-2 text-center"><img src="\${r.selfie_base64}" class="w-12 h-12 rounded-lg object-cover mx-auto" /></td>\` : ''}
+            \${ttdCells}
+            <td class="py-2 px-2 text-center no-print space-x-2">
+              <button onclick="openEditModal(\${r.id})" class="text-xs text-emerald-700 font-semibold hover:underline">Edit</button>
+              <button onclick="deleteAttendance(\${r.id})" class="text-xs text-rose-600 font-semibold hover:underline">Hapus</button>
+            </td>
+          </tr>
+        \`;
+      }).join('');
     }
 
     // ================= MODAL EDIT PESERTA =================
@@ -1522,7 +1937,7 @@ export function renderHTML() {
     }
 
     async function createNewEventPrompt() {
-      const title = prompt('Masukkan Nama Acara ke-2 / Baru (Contoh: Rapat Wali Murid Kelas 7):');
+      const title = prompt('Masukkan Nama Acara Baru (Contoh: Rapat Wali Murid Kelas 7):');
       if (!title) return;
       const res = await fetch('/api/admin/events', {
         method: 'POST',
@@ -1614,9 +2029,15 @@ export function renderHTML() {
         kop_address: document.getElementById('cust-kop-address').value,
         nomor_surat: document.getElementById('cust-nomor-surat').value,
         event_date: document.getElementById('cust-date').value,
+        start_time: document.getElementById('cust-start-time').value,
+        end_time: document.getElementById('cust-end-time').value,
         location_name: document.getElementById('cust-location').value,
         theme_color: document.getElementById('cust-theme').value,
         logo_base64: editLogoBase64,
+        invited_list: document.getElementById('cust-invited-list').value,
+        restrict_to_invited: document.getElementById('tog-restrict-invited').checked,
+        print_zigzag: document.getElementById('tog-zigzag').checked,
+        enable_certificate: document.getElementById('tog-certificate').checked,
         instansi_mode: document.getElementById('cust-instansi-mode').value,
         instansi_label: document.getElementById('cust-instansi-label').value,
         instansi_options: document.getElementById('cust-instansi-options').value,
