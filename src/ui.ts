@@ -148,7 +148,7 @@ export function renderHTML() {
   <div class="max-w-5xl mx-auto">
     
     <!-- Header Dinamis -->
-    <header class="neu-card p-6 mb-8 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
+    <header class="neu-card p-6 mb-6 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
       <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img id="header-logo" src="" alt="Logo Acara" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
         <div>
@@ -183,6 +183,13 @@ export function renderHTML() {
 
     <!-- ================= VIEW 1: DASHBOARD PENGUNJUNG ================= -->
     <main id="view-pengunjung" class="fade-slide max-w-2xl mx-auto">
+      
+      <!-- Pemilih 2 Event Aktif Bersamaan (Muncul Otomatis Jika Admin Mengaktifkan 2 Event) -->
+      <div id="dual-event-switcher" class="hidden neu-card p-4 mb-6">
+        <p class="text-xs font-bold text-slate-600 mb-2.5 text-center">📌 Terdapat 2 Kegiatan Aktif Hari Ini — Pilih Kegiatan yang Anda Ikuti:</p>
+        <div id="dual-event-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+
       <div class="neu-card p-6 md:p-8">
         <div class="flex flex-wrap gap-4 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-date" class="text-slate-800">-</strong></div>
@@ -274,7 +281,7 @@ export function renderHTML() {
           🔒
         </div>
         <h2 class="text-xl font-bold text-slate-800 mb-1">Panel Kontrol Admin</h2>
-        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, QR Code, mode kiosk, dan acara</p>
+        <p class="text-sm text-slate-500 mb-6">Kelola daftar hadir, 2 event aktif, QR Code, dan mode kiosk</p>
         <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
         <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
       </div>
@@ -302,7 +309,7 @@ export function renderHTML() {
         <div class="neu-card p-5 flex flex-col lg:flex-row justify-between items-center gap-4 no-print">
           <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <span class="text-xs font-bold text-slate-500">Acara:</span>
-            <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 lg:w-60"></select>
+            <select id="admin-event-selector" onchange="switchManagedEvent()" class="neu-inset px-3 py-2 text-xs font-bold text-slate-800 flex-1 lg:w-64"></select>
             <button onclick="createNewEventPrompt()" class="neu-btn px-3 py-2 text-xs font-bold accent-text" title="Buat Acara Baru">
               + Baru
             </button>
@@ -326,16 +333,16 @@ export function renderHTML() {
 
         <!-- SUB-TAB A: REKAP KEHADIRAN -->
         <div id="admin-sub-rekap" class="space-y-6">
-          <div class="grid grid-cols-2 md:grid-cols-3 gap-4 no-print">
-            <div class="neu-card p-4 text-center">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
+            <div class="neu-card p-4 text-center flex flex-col justify-center">
               <p class="text-xs text-slate-500">Total Peserta Hadir</p>
-              <p id="stat-total" class="text-2xl font-bold accent-text mt-1">0</p>
+              <p id="stat-total" class="text-3xl font-bold accent-text mt-1">0</p>
             </div>
             <div class="neu-card p-4 text-center">
-              <p class="text-xs text-slate-500">Status Acara Ini</p>
-              <div id="active-status-area" class="mt-1.5"></div>
+              <p class="text-xs text-slate-500 mb-2">Penempatan di Halaman Pengunjung (Bisa 2 Event)</p>
+              <div id="active-status-area" class="space-y-1.5"></div>
             </div>
-            <div class="neu-card p-4 col-span-2 md:col-span-1 flex flex-col justify-center gap-2">
+            <div class="neu-card p-4 flex flex-col justify-center gap-2">
               <button onclick="window.print()" class="neu-btn-accent py-2 px-3 text-xs font-semibold">🖨️ Cetak / Simpan PDF</button>
               <button onclick="exportCSV()" class="neu-btn py-2 px-3 text-xs font-semibold accent-text">📥 Export Excel (CSV)</button>
             </div>
@@ -354,7 +361,7 @@ export function renderHTML() {
               <tbody id="table-body" class="divide-y divide-slate-300/50"></tbody>
             </table>
 
-            <!-- Blok Pengesahan TTD Resmi (Muncul Saat Cetak / PDF) -->
+            <!-- Blok Pengesahan TTD Resmi -->
             <div id="print-signature-block" class="print-only mt-8">
               <div class="flex justify-end pr-6">
                 <div class="text-left text-xs leading-relaxed min-w-[220px]">
@@ -382,7 +389,6 @@ export function renderHTML() {
               </button>
             </div>
 
-            <!-- 1. Identitas Header & Tema -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
               <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Judul Acara</label>
@@ -427,7 +433,6 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- Upload Logo Auto-Transparent PNG -->
             <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 flex flex-col sm:flex-row items-center gap-4">
               <div class="w-16 h-16 rounded-2xl neu-inset flex items-center justify-center p-1.5 shrink-0">
                 <img id="cust-logo-preview" src="" class="hidden max-w-full max-h-full object-contain" />
@@ -439,7 +444,6 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 2. Sakelar Modul Kehadiran & Anti-Duplikat -->
             <div class="border-t border-slate-400/20 pt-5">
               <h4 class="font-bold text-sm text-slate-800 mb-3">Modul Kehadiran & Keamanan Data</h4>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -500,7 +504,6 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 3. Pengaturan Kolom Instansi & Jabatan -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-400/20 pt-5 text-xs">
               <div class="p-4 rounded-2xl bg-white/40 space-y-2.5">
                 <div class="font-bold text-sm text-slate-800">Kolom 1 (Asal Lembaga / Kelas)</div>
@@ -525,7 +528,6 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 4. Pengaturan Blok Pengesahan TTD Cetak -->
             <div class="p-4 rounded-2xl bg-white/40 border border-slate-300/60 space-y-3 text-xs">
               <div class="font-bold text-sm text-slate-800">🖋️ Blok Pengesahan Tanda Tangan (Lembar Cetak / PDF)</div>
               <p class="text-slate-500">Kosongkan "Nama Pejabat" jika tidak ingin menampilkan blok pengesahan di bawah tabel cetak.</p>
@@ -537,7 +539,6 @@ export function renderHTML() {
               </div>
             </div>
 
-            <!-- 5. Pengaturan Validasi Jarak GPS -->
             <div class="p-4 rounded-2xl bg-white/50 border border-slate-300/60 space-y-3 text-xs">
               <div class="flex justify-between items-center">
                 <div>
@@ -652,7 +653,11 @@ export function renderHTML() {
   </div>
 
   <script>
+    let publicActiveEvents = [];
     let activeEvent = null;
+    let primarySlotId = 1;
+    let secondarySlotId = null;
+
     let currentPin = '';
     let allEvents = [];
     let managedEventId = null;
@@ -690,7 +695,7 @@ export function renderHTML() {
       if (!confirm('Kunci layar tablet pada Form Pengunjung? Tab Admin akan disembunyikan hingga PIN dimasukkan kembali.')) return;
       localStorage.setItem('pkkm_kiosk_locked', '1');
       applyKioskState();
-      loadActiveEvent();
+      loadPublicEvents();
     }
 
     function openUnlockKioskModal() {
@@ -797,26 +802,69 @@ export function renderHTML() {
       link.click();
     }
 
-    // ================= INISIALISASI PENGUNJUNG =================
-    async function loadActiveEvent() {
+    // ================= INISIALISASI PENGUNJUNG (MENDUKUNG 2 EVENT) =================
+    async function loadPublicEvents(overrideEventId) {
       applyKioskState();
       const params = new URLSearchParams(window.location.search);
-      const eventParam = params.get('event');
-      const apiUrl = eventParam ? '/api/active-event?event=' + encodeURIComponent(eventParam) : '/api/active-event';
+      const targetId = overrideEventId || params.get('event');
+      const apiUrl = targetId ? '/api/public-events?event=' + encodeURIComponent(targetId) : '/api/public-events';
 
       const res = await fetch(apiUrl);
-      activeEvent = await res.json();
+      const data = await res.json();
+
+      publicActiveEvents = data.active_events || [];
+      primarySlotId = data.primary_id;
+      secondarySlotId = data.secondary_id;
+      activeEvent = data.selected_event;
+
       if (!activeEvent) return;
 
-      document.body.setAttribute('data-theme', activeEvent.theme_color || 'emerald');
-      document.getElementById('header-title').innerText = activeEvent.title;
-      document.getElementById('header-organizer').innerText = activeEvent.organizer;
-      document.getElementById('info-date').innerText = activeEvent.event_date;
-      document.getElementById('info-location').innerText = activeEvent.location_name;
+      // Render Pemilih 2 Event Jika Terdapat 2 Event Aktif Bersamaan
+      const dualBox = document.getElementById('dual-event-switcher');
+      const dualBtns = document.getElementById('dual-event-buttons');
+      if (publicActiveEvents.length > 1) {
+        dualBox.classList.remove('hidden');
+        dualBtns.innerHTML = publicActiveEvents.map((ev, idx) => {
+          const isSelected = ev.id === activeEvent.id;
+          return \`
+            <button type="button" onclick="selectVisitorEvent(\${ev.id})"
+              class="p-3 rounded-2xl text-left transition-all border \${
+                isSelected
+                  ? 'neu-btn-accent border-transparent shadow-md'
+                  : 'neu-btn border-slate-300/60 text-slate-700 hover:border-emerald-400'
+              }">
+              <div class="text-[10px] uppercase tracking-wider opacity-85 font-bold">
+                \${isSelected ? '● Sedang Dipilih' : 'Event ' + (idx + 1)}
+              </div>
+              <div class="text-xs font-bold truncate mt-0.5">\${ev.title}</div>
+              <div class="text-[11px] opacity-80 truncate">📍 \${ev.location_name}</div>
+            </button>
+          \`;
+        }).join('');
+      } else {
+        dualBox.classList.add('hidden');
+      }
+
+      applySelectedEventToForm(activeEvent);
+    }
+
+    function selectVisitorEvent(eventId) {
+      const found = publicActiveEvents.find(e => e.id === eventId);
+      if (!found) return;
+      activeEvent = found;
+      loadPublicEvents(eventId);
+    }
+
+    function applySelectedEventToForm(ev) {
+      document.body.setAttribute('data-theme', ev.theme_color || 'emerald');
+      document.getElementById('header-title').innerText = ev.title;
+      document.getElementById('header-organizer').innerText = ev.organizer;
+      document.getElementById('info-date').innerText = ev.event_date;
+      document.getElementById('info-location').innerText = ev.location_name;
 
       const hLogo = document.getElementById('header-logo');
-      if (activeEvent.logo_base64) {
-        hLogo.src = activeEvent.logo_base64;
+      if (ev.logo_base64) {
+        hLogo.src = ev.logo_base64;
         hLogo.classList.remove('hidden');
       } else {
         hLogo.classList.add('hidden');
@@ -824,47 +872,47 @@ export function renderHTML() {
 
       const wrapInst = document.getElementById('wrap-instansi');
       const contInst = document.getElementById('input-instansi-container');
-      document.getElementById('lbl-instansi').innerText = (activeEvent.instansi_label || 'Asal Lembaga') + ' *';
-      if (activeEvent.instansi_mode === 'hidden') {
+      document.getElementById('lbl-instansi').innerText = (ev.instansi_label || 'Asal Lembaga') + ' *';
+      if (ev.instansi_mode === 'hidden') {
         wrapInst.classList.add('hidden');
       } else {
         wrapInst.classList.remove('hidden');
-        if (activeEvent.instansi_mode === 'dropdown') {
-          const opts = (activeEvent.instansi_options || '').split(',').map(s => s.trim()).filter(Boolean);
+        if (ev.instansi_mode === 'dropdown') {
+          const opts = (ev.instansi_options || '').split(',').map(s => s.trim()).filter(Boolean);
           contInst.innerHTML = \`<select id="field-instansi" required class="neu-inset w-full px-4 py-3.5 text-sm font-medium">
-            <option value="">-- Pilih \${activeEvent.instansi_label} --</option>
+            <option value="">-- Pilih \${ev.instansi_label} --</option>
             \${opts.map(o => \`<option value="\${o}">\${o}</option>\`).join('')}
           </select>\`;
         } else {
-          contInst.innerHTML = \`<input type="text" id="field-instansi" required placeholder="Masukkan \${activeEvent.instansi_label}" class="neu-inset w-full px-4 py-3.5 text-sm" />\`;
+          contInst.innerHTML = \`<input type="text" id="field-instansi" required placeholder="Masukkan \${ev.instansi_label}" class="neu-inset w-full px-4 py-3.5 text-sm" />\`;
         }
       }
 
       const wrapJab = document.getElementById('wrap-jabatan');
       const contJab = document.getElementById('input-jabatan-container');
-      document.getElementById('lbl-jabatan').innerText = (activeEvent.jabatan_label || 'Jabatan') + ' *';
-      if (activeEvent.jabatan_mode === 'hidden') {
+      document.getElementById('lbl-jabatan').innerText = (ev.jabatan_label || 'Jabatan') + ' *';
+      if (ev.jabatan_mode === 'hidden') {
         wrapJab.classList.add('hidden');
       } else {
         wrapJab.classList.remove('hidden');
-        if (activeEvent.jabatan_mode === 'dropdown') {
-          const opts = (activeEvent.jabatan_options || '').split(',').map(s => s.trim()).filter(Boolean);
+        if (ev.jabatan_mode === 'dropdown') {
+          const opts = (ev.jabatan_options || '').split(',').map(s => s.trim()).filter(Boolean);
           contJab.innerHTML = \`<select id="field-jabatan" required class="neu-inset w-full px-4 py-3.5 text-sm font-medium">
-            <option value="">-- Pilih \${activeEvent.jabatan_label} --</option>
+            <option value="">-- Pilih \${ev.jabatan_label} --</option>
             \${opts.map(o => \`<option value="\${o}">\${o}</option>\`).join('')}
           </select>\`;
         } else {
-          contJab.innerHTML = \`<input type="text" id="field-jabatan" required placeholder="Masukkan \${activeEvent.jabatan_label}" class="neu-inset w-full px-4 py-3.5 text-sm" />\`;
+          contJab.innerHTML = \`<input type="text" id="field-jabatan" required placeholder="Masukkan \${ev.jabatan_label}" class="neu-inset w-full px-4 py-3.5 text-sm" />\`;
         }
       }
 
-      document.getElementById('wrap-nip').classList.toggle('hidden', !activeEvent.show_nip);
-      document.getElementById('wrap-phone').classList.toggle('hidden', !activeEvent.show_phone);
-      document.getElementById('wrap-selfie').classList.toggle('hidden', !activeEvent.show_selfie);
-      document.getElementById('wrap-ttd').classList.toggle('hidden', !activeEvent.show_ttd);
-      if (activeEvent.show_ttd) setTimeout(resizeCanvas, 150);
+      document.getElementById('wrap-nip').classList.toggle('hidden', !ev.show_nip);
+      document.getElementById('wrap-phone').classList.toggle('hidden', !ev.show_phone);
+      document.getElementById('wrap-selfie').classList.toggle('hidden', !ev.show_selfie);
+      document.getElementById('wrap-ttd').classList.toggle('hidden', !ev.show_ttd);
+      if (ev.show_ttd) setTimeout(resizeCanvas, 150);
 
-      if (activeEvent.gps_enabled) {
+      if (ev.gps_enabled) {
         document.getElementById('gps-banner').classList.remove('hidden');
         checkUserLocation();
       } else {
@@ -873,7 +921,7 @@ export function renderHTML() {
         document.getElementById('btn-submit').disabled = false;
       }
     }
-    loadActiveEvent();
+    loadPublicEvents();
 
     // ================= VALIDASI JARAK GPS =================
     function calculateHaversine(lat1, lon1, lat2, lon2) {
@@ -1061,7 +1109,7 @@ export function renderHTML() {
 
       const data = await res.json();
       if (res.ok) {
-        alert('Terima kasih! Kehadiran Anda berhasil dicatat.');
+        alert('Terima kasih! Kehadiran Anda pada "' + activeEvent.title + '" berhasil dicatat.');
         document.getElementById('form-absensi').reset();
         clearCanvas();
         capturedSelfieBase64 = '';
@@ -1090,7 +1138,7 @@ export function renderHTML() {
         vA.classList.add('hidden');
         tP.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all neu-btn-accent';
         tA.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 transition-all';
-        loadActiveEvent();
+        loadPublicEvents(activeEvent?.id);
       } else {
         vP.classList.add('hidden');
         vA.classList.remove('hidden');
@@ -1099,7 +1147,7 @@ export function renderHTML() {
       }
     }
 
-    // ================= DASHBOARD ADMIN & CUSTOMIZER =================
+    // ================= DASHBOARD ADMIN & DUAL-EVENT SLOTS =================
     async function loginAdmin() {
       const pin = document.getElementById('admin-pin-input').value;
       const res = await fetch('/api/admin/init', {
@@ -1112,23 +1160,26 @@ export function renderHTML() {
       const data = await res.json();
       currentPin = pin;
       allEvents = data.events;
-      managedEventId = data.active_event_id;
+      primarySlotId = data.active_event_id;
+      secondarySlotId = data.second_active_event_id;
+      if (!managedEventId) managedEventId = primarySlotId;
       currentAttendances = data.attendances;
 
       document.getElementById('admin-login-box').classList.add('hidden');
       document.getElementById('admin-panel').classList.remove('hidden');
 
       renderEventSelector();
-      loadEventIntoAdminUI(managedEventId, currentAttendances);
+      switchManagedEvent();
     }
 
     function renderEventSelector() {
       const sel = document.getElementById('admin-event-selector');
-      sel.innerHTML = allEvents.map(ev => \`
-        <option value="\${ev.id}" \${ev.id === managedEventId ? 'selected' : ''}>
-          \${ev.title} \${ev.id === activeEvent?.id ? '(AKTIF)' : ''}
-        </option>
-      \`).join('');
+      sel.innerHTML = allEvents.map(ev => {
+        let tag = '';
+        if (ev.id === primarySlotId) tag = ' [EVENT 1 AKTIF]';
+        else if (ev.id === secondarySlotId) tag = ' [EVENT 2 AKTIF]';
+        return \`<option value="\${ev.id}" \${ev.id === managedEventId ? 'selected' : ''}>\${ev.title}\${tag}</option>\`;
+      }).join('');
     }
 
     async function switchManagedEvent() {
@@ -1144,12 +1195,27 @@ export function renderHTML() {
       const ev = allEvents.find(e => e.id === eventId);
       if (!ev) return;
 
+      // Render Kontrol Slot Event 1 & Event 2
       const statusArea = document.getElementById('active-status-area');
-      if (ev.id === activeEvent?.id) {
-        statusArea.innerHTML = '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">● Tampil di Pengunjung</span>';
+      const isSlot1 = ev.id === primarySlotId;
+      const isSlot2 = ev.id === secondarySlotId;
+
+      let slotHTML = '';
+      if (isSlot1) {
+        slotHTML += '<div class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">● Aktif sebagai Event 1 (Utama)</div>';
       } else {
-        statusArea.innerHTML = \`<button onclick="activateEvent(\${ev.id})" class="neu-btn px-3 py-1 text-xs font-bold accent-text">Aktifkan Acara Ini</button>\`;
+        slotHTML += \`<button onclick="setEventSlot(1, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold accent-text">Jadikan Event 1 (Utama)</button>\`;
       }
+
+      if (isSlot2) {
+        slotHTML += \`<div class="flex items-center justify-center gap-1.5 mt-1.5">
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-teal-600 text-white">● Aktif sebagai Event 2</span>
+          <button onclick="setEventSlot(2, null)" class="text-[11px] text-rose-600 font-bold underline">Matikan</button>
+        </div>\`;
+      } else if (!isSlot1) {
+        slotHTML += \`<button onclick="setEventSlot(2, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold text-teal-800 mt-1.5">+ Tampilkan Juga sebagai Event 2</button>\`;
+      }
+      statusArea.innerHTML = slotHTML;
 
       document.getElementById('cust-title').value = ev.title;
       document.getElementById('cust-organizer').value = ev.organizer;
@@ -1239,6 +1305,19 @@ export function renderHTML() {
 
       document.getElementById('stat-total').innerText = rows.length;
       renderFilteredTable();
+    }
+
+    async function setEventSlot(slot, eventId) {
+      await fetch('/api/admin/active-slots', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        body: JSON.stringify({ slot, event_id: eventId })
+      });
+      if (slot === 1) primarySlotId = eventId;
+      if (slot === 2) secondarySlotId = eventId;
+      await loadPublicEvents();
+      renderEventSelector();
+      loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
     function renderFilteredTable() {
@@ -1343,7 +1422,7 @@ export function renderHTML() {
     }
 
     async function createNewEventPrompt() {
-      const title = prompt('Masukkan Nama Acara Baru (Contoh: Rapat Komite Madrasah):');
+      const title = prompt('Masukkan Nama Acara ke-2 / Baru (Contoh: Rapat Wali Murid Kelas 7):');
       if (!title) return;
       const res = await fetch('/api/admin/events', {
         method: 'POST',
@@ -1351,21 +1430,15 @@ export function renderHTML() {
         body: JSON.stringify({ title })
       });
       if (res.ok) {
-        await loadActiveEvent();
+        const created = await res.json();
+        managedEventId = created.id;
+        // Otomatis pasangkan ke Slot Event 2 jika Slot 2 masih kosong
+        if (!secondarySlotId) {
+          await setEventSlot(2, created.id);
+        }
         await loginAdmin();
         switchAdminSubTab('customizer');
       }
-    }
-
-    async function activateEvent(id) {
-      await fetch('/api/admin/active-event/' + id, {
-        method: 'PUT',
-        headers: { 'x-admin-pin': currentPin }
-      });
-      await loadActiveEvent();
-      renderEventSelector();
-      loadEventIntoAdminUI(managedEventId, currentAttendances);
-      alert('Acara berhasil diaktifkan untuk halaman pengunjung!');
     }
 
     function captureEventGPS() {
@@ -1477,7 +1550,7 @@ export function renderHTML() {
           currentPin = payload.new_pin.trim();
         }
         alert('Kustomisasi acara berhasil disimpan!');
-        await loadActiveEvent();
+        await loadPublicEvents(activeEvent?.id);
         await loginAdmin();
       }
     }
@@ -1489,7 +1562,8 @@ export function renderHTML() {
         method: 'DELETE',
         headers: { 'x-admin-pin': currentPin }
       });
-      await loadActiveEvent();
+      managedEventId = null;
+      await loadPublicEvents();
       await loginAdmin();
     }
 
