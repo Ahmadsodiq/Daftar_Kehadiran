@@ -7,17 +7,15 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// Middleware header keamanan standar agar terpercaya oleh pemindai browser
 app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
 });
 
-// Helper: Cek apakah acara sedang dalam rentang waktu buka (WIB / UTC+7)
 function checkEventSchedule(ev: any): { open: boolean; reason?: string } {
   if (!ev || !ev.is_active) {
-    return { open: false, reason: 'Sesi daftar hadir telah dinonaktifkan / ditutup oleh panitia.' };
+    return { open: false, reason: 'Sesi daftar hadir telah dinonaktifkan / diarsipkan oleh panitia.' };
   }
   if (!ev.start_time && !ev.end_time) {
     return { open: true };
@@ -75,18 +73,15 @@ function parseInvitedList(raw: string) {
     .filter((item) => item.nama.length > 0);
 }
 
-// Halaman 1: Khusus Pengunjung (Bersih dari elemen password/login admin)
 app.get('/', (c) => {
   return c.html(renderVisitorHTML());
 });
 
-// Halaman 2: Khusus Dashboard Admin (Rute Terpisah)
 app.get('/admin', (c) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
   return c.html(renderAdminHTML());
 });
 
-// API Publik: Ambil Daftar Event Aktif (Maksimal 2 Slot) + Status Jadwal + Autocomplete
 app.get('/api/public-events', async (c) => {
   const eventParam = c.req.query('event');
   const cfg: any = await c.env.DB.prepare(
@@ -140,16 +135,6 @@ app.get('/api/public-events', async (c) => {
   });
 });
 
-app.post('/api/verify-pin', async (c) => {
-  const { pin } = await c.req.json();
-  const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
-  if (!cfg || cfg.admin_pin !== pin) {
-    return c.json({ error: 'PIN salah!' }, 401);
-  }
-  return c.json({ success: true });
-});
-
-// Simpan Kehadiran + Cek Jadwal, Wajib Undangan, Anti-Duplikat & Tiket
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
   const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
@@ -246,6 +231,7 @@ async function verifyPin(c: any) {
   return cfg && cfg.admin_pin === pin;
 }
 
+// Init Admin: Muat seluruh acara beserta jumlah peserta masing-masing untuk History
 app.post('/api/admin/init', async (c) => {
   const { pin } = await c.req.json();
   const cfg: any = await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first();
@@ -254,7 +240,12 @@ app.post('/api/admin/init', async (c) => {
     return c.json({ error: 'PIN Admin salah!' }, 401);
   }
 
-  const { results: events } = await c.env.DB.prepare('SELECT * FROM events ORDER BY id DESC').all();
+  const { results: events } = await c.env.DB.prepare(`
+    SELECT e.*, (SELECT COUNT(*) FROM attendances a WHERE a.event_id = e.id) AS attendee_count
+    FROM events e
+    ORDER BY e.event_date DESC, e.id DESC
+  `).all();
+
   const targetEventId = cfg.active_event_id || (events[0] as any)?.id || 1;
   const { results: attendances } = await c.env.DB.prepare(
     'SELECT * FROM attendances WHERE event_id = ? ORDER BY id ASC'
@@ -279,6 +270,102 @@ app.get('/api/admin/attendances/:eventId', async (c) => {
     .bind(eventId)
     .all();
   return c.json(results);
+});
+
+// Export Backup Lengkap (Semua Acara + Semua Peserta + TTD)
+app.get('/api/admin/backup', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const { results: events } = await c.env.DB.prepare('SELECT * FROM events ORDER BY id ASC').all();
+  const { results: attendances } = await c.env.DB.prepare('SELECT * FROM attendances ORDER BY id ASC').all();
+  return c.json({
+    exported_at: new Date().toISOString(),
+    app: 'E-Presensi-Digital',
+    events,
+    attendances
+  });
+});
+
+// Restore Arsip Kegiatan dari File Backup JSON (Menambahkan acara & peserta tanpa menimpa data baru)
+app.post('/api/admin/restore-event', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const { event, attendances } = await c.req.json();
+  if (!event || !event.title) return c.json({ error: 'Format data acara tidak valid.' }, 400);
+
+  const insEv = await c.env.DB.prepare(
+    `INSERT INTO events (
+      title, organizer, kop_header_top, kop_address, event_date, start_time, end_time, location_name,
+      theme_color, logo_base64, instansi_mode, instansi_label, instansi_options,
+      jabatan_mode, jabatan_label, jabatan_options, invited_list, restrict_to_invited,
+      enable_certificate, print_zigzag, show_nip, show_phone, show_ttd, show_selfie,
+      gps_enabled, gps_lat, gps_lng, gps_radius_meters, prevent_duplicate, nomor_surat,
+      sign_place_date, sign_title, sign_name, sign_nip, is_active
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+  )
+    .bind(
+      event.title,
+      event.organizer || 'MTs. "UNGGULAN" Al-Qodiri I Jember',
+      event.kop_header_top || '',
+      event.kop_address || '',
+      event.event_date || new Date().toISOString().slice(0, 10),
+      event.start_time || '',
+      event.end_time || '',
+      event.location_name || '-',
+      event.theme_color || 'emerald',
+      event.logo_base64 || '',
+      event.instansi_mode || 'text',
+      event.instansi_label || 'Asal Lembaga',
+      event.instansi_options || '',
+      event.jabatan_mode || 'text',
+      event.jabatan_label || 'Jabatan',
+      event.jabatan_options || '',
+      event.invited_list || '',
+      event.restrict_to_invited ? 1 : 0,
+      event.enable_certificate ? 1 : 0,
+      event.print_zigzag !== 0 ? 1 : 0,
+      event.show_nip ? 1 : 0,
+      event.show_phone ? 1 : 0,
+      event.show_ttd !== 0 ? 1 : 0,
+      event.show_selfie ? 1 : 0,
+      event.gps_enabled ? 1 : 0,
+      Number(event.gps_lat) || 0,
+      Number(event.gps_lng) || 0,
+      Number(event.gps_radius_meters) || 100,
+      event.prevent_duplicate !== 0 ? 1 : 0,
+      event.nomor_surat || '',
+      event.sign_place_date || '',
+      event.sign_title || '',
+      event.sign_name || '',
+      event.sign_nip || ''
+    )
+    .run();
+
+  const newEventId = insEv.meta.last_row_id;
+  let restoredCount = 0;
+
+  if (Array.isArray(attendances)) {
+    for (const a of attendances) {
+      await c.env.DB.prepare(
+        `INSERT INTO attendances (event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          newEventId,
+          a.nama || '-',
+          a.instansi || '-',
+          a.jabatan || '-',
+          a.nip || '-',
+          a.phone || '-',
+          a.ttd_base64 || '',
+          a.selfie_base64 || '',
+          a.distance_meters !== undefined ? a.distance_meters : null,
+          a.created_at || new Date().toISOString()
+        )
+        .run();
+      restoredCount++;
+    }
+  }
+
+  return c.json({ success: true, new_event_id: newEventId, restored_count: restoredCount });
 });
 
 app.post('/api/admin/events', async (c) => {
