@@ -141,9 +141,6 @@ const SHARED_STYLES = `
   </style>
 `;
 
-// =========================================================================
-// 1. HALAMAN PENGUNJUNG (/) — TANPA INPUT PASSWORD / LOGIN ADMIN
-// =========================================================================
 export function renderVisitorHTML() {
   return `<!DOCTYPE html>
 <html lang="id">
@@ -156,7 +153,6 @@ export function renderVisitorHTML() {
 <body class="p-4 md:p-8" data-theme="emerald">
   <div class="max-w-2xl mx-auto">
     
-    <!-- Header Acara -->
     <header class="neu-card p-6 mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
       <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img id="header-logo" src="" alt="Logo Acara" class="hidden w-16 h-16 object-contain shrink-0 drop-shadow-sm" />
@@ -180,13 +176,11 @@ export function renderVisitorHTML() {
     </header>
 
     <main class="fade-slide">
-      <!-- Pemilih 2 Event Aktif Bersamaan -->
       <div id="dual-event-switcher" class="hidden neu-card p-4 mb-6">
         <p class="text-xs font-bold text-slate-600 mb-2.5 text-center">📌 Terdapat 2 Kegiatan Aktif Hari Ini — Pilih Kegiatan yang Anda Ikuti:</p>
         <div id="dual-event-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
 
-      <!-- Layar Pemberitahuan Saat Event Dinonaktifkan / Di Luar Jadwal Jam -->
       <div id="event-closed-box" class="hidden neu-card p-8 text-center space-y-3">
         <div class="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto text-3xl font-bold">
           ⏳
@@ -197,7 +191,6 @@ export function renderVisitorHTML() {
         </p>
       </div>
 
-      <!-- Layar Bukti Kehadiran & E-Sertifikat Instan -->
       <div id="ticket-success-box" class="hidden neu-card p-6 md:p-8 text-center space-y-5 fade-slide">
         <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto text-3xl font-bold">
           ✅
@@ -230,7 +223,6 @@ export function renderVisitorHTML() {
         </button>
       </div>
 
-      <!-- Kartu Formulir Kehadiran -->
       <div id="visitor-form-card" class="neu-card p-6 md:p-8">
         <div class="flex flex-wrap gap-3 justify-between items-center pb-5 mb-6 border-b border-slate-400/20 text-xs sm:text-sm text-slate-600">
           <div>📅 Tanggal: <strong id="info-date" class="text-slate-800">-</strong></div>
@@ -862,7 +854,7 @@ export function renderVisitorHTML() {
 }
 
 // =========================================================================
-// 2. HALAMAN DASHBOARD ADMIN (/admin) — TERPISAH DARI HALAMAN PENGUNJUNG
+// 2. HALAMAN DASHBOARD ADMIN (/admin) — DENGAN HISTORY KEGIATAN & BACKUP JSON
 // =========================================================================
 export function renderAdminHTML() {
   return `<!DOCTYPE html>
@@ -871,17 +863,16 @@ export function renderAdminHTML() {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Panel Admin — E-Presensi Digital</title>
+  <title>Panel Admin & History — E-Presensi Digital</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   ${SHARED_STYLES}
 </head>
 <body class="p-4 md:p-8" data-theme="emerald">
   <div class="max-w-5xl mx-auto">
 
-    <!-- Header Admin -->
     <header class="neu-card p-5 mb-6 flex flex-wrap justify-between items-center gap-4 no-print">
       <div>
-        <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">Panel Kontrol Panitia</span>
+        <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">Panel Kontrol & Arsip Panitia</span>
         <h1 class="text-xl font-bold text-slate-800 mt-1">Dashboard Admin E-Presensi</h1>
       </div>
       <a href="/" class="neu-btn px-4 py-2.5 text-xs font-bold accent-text">
@@ -895,7 +886,7 @@ export function renderAdminHTML() {
         🔒
       </div>
       <h2 class="text-xl font-bold text-slate-800 mb-1">Verifikasi PIN Panitia</h2>
-      <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk mengelola acara, rekap kehadiran, dan cetak laporan</p>
+      <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk mengelola acara, melihat history lampau, dan cetak laporan</p>
       <input type="password" id="admin-pin-input" onkeydown="if(event.key==='Enter') loginAdmin()" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
       <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
     </div>
@@ -920,7 +911,7 @@ export function renderAdminHTML() {
         </div>
       </div>
 
-      <!-- Bar Pemilih Acara, QR Code & Kunci Kiosk -->
+      <!-- Bar Pemilih Acara, QR Code, History & Customizer -->
       <div class="neu-card p-5 flex flex-col lg:flex-row justify-between items-center gap-4 no-print">
         <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <span class="text-xs font-bold text-slate-500">Acara:</span>
@@ -931,14 +922,17 @@ export function renderAdminHTML() {
         </div>
 
         <div class="flex flex-wrap justify-center gap-2 shrink-0">
-          <button onclick="openQRModal()" class="neu-btn px-3.5 py-2 text-xs font-bold text-slate-800">
-            📲 QR Code
+          <button onclick="openQRModal()" class="neu-btn px-3 py-2 text-xs font-bold text-slate-800">
+            📲 QR
           </button>
-          <button onclick="toggleKioskLock()" id="btn-kiosk-toggle" class="neu-btn px-3.5 py-2 text-xs font-bold text-amber-800">
-            🔒 Kunci Kiosk
+          <button onclick="toggleKioskLock()" id="btn-kiosk-toggle" class="neu-btn px-3 py-2 text-xs font-bold text-amber-800">
+            🔒 Kiosk
           </button>
           <button id="subtab-rekap" onclick="switchAdminSubTab('rekap')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent">
             📋 Rekap
+          </button>
+          <button id="subtab-history" onclick="switchAdminSubTab('history')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700">
+            🗂️ History
           </button>
           <button id="subtab-customizer" onclick="switchAdminSubTab('customizer')" class="px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700">
             🎛️ Customizer
@@ -971,7 +965,6 @@ export function renderAdminHTML() {
           </div>
         </div>
 
-        <!-- Panel Daftar Peserta Belum Hadir -->
         <div id="unattended-panel" class="hidden neu-card p-5 no-print">
           <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
             <h4 class="font-bold text-sm text-rose-800">⏳ Daftar Undangan Belum Hadir (<span id="unattended-count">0</span> orang)</h4>
@@ -998,7 +991,6 @@ export function renderAdminHTML() {
             <tbody id="table-body" class="divide-y divide-slate-300/50"></tbody>
           </table>
 
-          <!-- Blok Pengesahan TTD Resmi -->
           <div id="print-signature-block" class="print-only mt-8">
             <div class="flex justify-end pr-6">
               <div class="text-left text-xs leading-relaxed min-w-[220px]">
@@ -1013,7 +1005,40 @@ export function renderAdminHTML() {
         </div>
       </div>
 
-      <!-- SUB-TAB B: WORDPRESS-STYLE CUSTOMIZER -->
+      <!-- SUB-TAB B: HISTORY KEGIATAN LAMPAU & BACKUP ARSIP -->
+      <div id="admin-sub-history" class="hidden space-y-6 no-print">
+        <div class="neu-card p-6 space-y-5">
+          <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-400/20 pb-4">
+            <div>
+              <h3 class="font-bold text-lg text-slate-800">🗂️ Riwayat & Arsip Kegiatan Lampau</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Seluruh kegiatan yang pernah dibuat tersimpan di sini agar mudah dicetak ulang kapan saja tanpa takut lupa.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="downloadFullBackupJSON()" class="neu-btn-accent px-4 py-2 text-xs font-bold">
+                💾 Unduh Backup Lengkap (JSON)
+              </button>
+              <label class="neu-btn px-4 py-2 text-xs font-bold text-slate-700 cursor-pointer">
+                📂 Pulihkan Arsip (JSON)
+                <input type="file" accept=".json" onchange="restoreFromBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Filter Bulan & Pencarian Arsip -->
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input type="month" id="history-filter-month" onchange="renderHistoryList()" class="neu-inset px-4 py-2.5 text-xs font-semibold text-slate-700" />
+            <input type="text" id="history-search-input" oninput="renderHistoryList()" placeholder="🔍 Cari nama kegiatan atau tempat pelaksanaan..." class="neu-inset px-4 py-2.5 text-xs flex-1" />
+            <button onclick="resetHistoryFilter()" class="neu-btn px-4 py-2.5 text-xs font-semibold text-slate-600">
+              Semua Tanggal
+            </button>
+          </div>
+
+          <!-- Daftar Kartu History -->
+          <div id="history-cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB C: WORDPRESS-STYLE CUSTOMIZER -->
       <div id="admin-sub-customizer" class="hidden space-y-6 no-print">
         <div class="neu-card p-6 space-y-6">
           <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-400/20 pb-4">
@@ -1022,14 +1047,14 @@ export function renderAdminHTML() {
               <p class="text-xs text-slate-500">Sesuaikan seluruh komponen acara layaknya CMS WordPress.</p>
             </div>
             <button onclick="deleteCurrentEvent()" class="neu-btn px-3 py-1.5 text-xs font-semibold text-rose-600">
-              🗑️ Hapus Acara Ini
+              🗑️ Hapus Permanen
             </button>
           </div>
 
           <div class="p-4 rounded-2xl bg-white/60 border border-emerald-600/20 flex justify-between items-center">
             <div>
               <div class="font-bold text-sm text-slate-800">🟢 Status Event Aktif (Buka Formulir Kehadiran)</div>
-              <div class="text-xs text-slate-500">Matikan sakelar ini untuk menonaktifkan / menutup daftar hadir acara ini secara penuh.</div>
+              <div class="text-xs text-slate-500">Matikan sakelar ini untuk menutup formulir pengunjung dan memindahkan acara ke History tanpa menghapus data.</div>
             </div>
             <label class="wp-switch">
               <input type="checkbox" id="tog-event-active" />
@@ -1349,7 +1374,7 @@ export function renderAdminHTML() {
       const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
       const btn = document.getElementById('btn-kiosk-toggle');
       if (btn) {
-        btn.innerText = isKiosk ? '🔓 Buka Kunci Kiosk' : '🔒 Kunci Kiosk';
+        btn.innerText = isKiosk ? '🔓 Buka Kiosk' : '🔒 Kiosk';
       }
     }
 
@@ -1467,6 +1492,7 @@ export function renderAdminHTML() {
 
       updateKioskButtonUI();
       renderEventSelector();
+      renderHistoryList();
       await switchManagedEvent();
       toggleLiveRefresh();
     }
@@ -1487,7 +1513,10 @@ export function renderAdminHTML() {
             const freshRows = await res.json();
             if (freshRows.length !== currentAttendances.length) {
               currentAttendances = freshRows;
+              const ev = allEvents.find(e => e.id === managedEventId);
+              if (ev) ev.attendee_count = freshRows.length;
               loadEventIntoAdminUI(managedEventId, currentAttendances);
+              renderHistoryList();
             }
           }
         }, 12000);
@@ -1498,11 +1527,127 @@ export function renderAdminHTML() {
       const sel = document.getElementById('admin-event-selector');
       sel.innerHTML = allEvents.map(ev => {
         let tag = '';
-        if (!ev.is_active) tag = ' [NONAKTIF]';
+        if (!ev.is_active) tag = \` [ARSIP • \${ev.event_date}]\`;
         else if (ev.id === primarySlotId) tag = ' [EVENT 1 AKTIF]';
         else if (ev.id === secondarySlotId) tag = ' [EVENT 2 AKTIF]';
         return \`<option value="\${ev.id}" \${ev.id === managedEventId ? 'selected' : ''}>\${ev.title}\${tag}</option>\`;
       }).join('');
+    }
+
+    // =========================================================================
+    // RENDER DAFTAR HISTORY KEGIATAN LAMPAU
+    // =========================================================================
+    function renderHistoryList() {
+      const container = document.getElementById('history-cards-container');
+      if (!container) return;
+
+      const monthFilter = document.getElementById('history-filter-month')?.value || '';
+      const searchQ = (document.getElementById('history-search-input')?.value || '').toLowerCase();
+
+      const filtered = allEvents.filter(ev => {
+        const matchMonth = !monthFilter || (ev.event_date || '').startsWith(monthFilter);
+        const matchText =
+          (ev.title || '').toLowerCase().includes(searchQ) ||
+          (ev.location_name || '').toLowerCase().includes(searchQ) ||
+          (ev.organizer || '').toLowerCase().includes(searchQ);
+        return matchMonth && matchText;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = \`<div class="col-span-full text-center py-8 text-xs text-slate-500">Tidak ada riwayat kegiatan yang cocok dengan filter.</div>\`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(ev => {
+        const isLive = !!ev.is_active;
+        const count = ev.attendee_count ?? 0;
+        return \`
+          <div class="p-4 rounded-2xl bg-white/60 border border-slate-300/60 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex justify-between items-start gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold \${isLive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">
+                  \${isLive ? '🟢 Aktif' : '📦 Arsip Lampau'}
+                </span>
+                <span class="text-xs font-bold accent-text">👥 \${count} Peserta</span>
+              </div>
+              <h4 class="font-bold text-sm text-slate-800 mt-2 leading-snug">\${ev.title}</h4>
+              <p class="text-[11px] text-slate-600 mt-1">📅 \${ev.event_date || '-'} • 📍 \${ev.location_name || '-'}</p>
+              <p class="text-[11px] text-slate-500 truncate">\${ev.organizer || '-'}</p>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-300/50 text-xs">
+              <button onclick="openHistoryEvent(\${ev.id}, false)" class="neu-btn-accent flex-1 py-2 px-3 font-bold">
+                📋 Buka & Lihat Data
+              </button>
+              <button onclick="openHistoryEvent(\${ev.id}, true)" class="neu-btn py-2 px-3 font-bold text-slate-800" title="Langsung Cetak SPJ">
+                🖨️ Cetak
+              </button>
+            </div>
+          </div>
+        \`;
+      }).join('');
+    }
+
+    function resetHistoryFilter() {
+      document.getElementById('history-filter-month').value = '';
+      document.getElementById('history-search-input').value = '';
+      renderHistoryList();
+    }
+
+    async function openHistoryEvent(eventId, autoPrint) {
+      managedEventId = eventId;
+      document.getElementById('admin-event-selector').value = eventId;
+      await switchManagedEvent();
+      switchAdminSubTab('rekap');
+      if (autoPrint) {
+        setTimeout(() => window.print(), 350);
+      }
+    }
+
+    async function downloadFullBackupJSON() {
+      const res = await fetch('/api/admin/backup', {
+        headers: { 'x-admin-pin': currentPin }
+      });
+      if (!res.ok) return alert('Gagal membuat file backup.');
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const today = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = 'Backup_E_Presensi_' + today + '.json';
+      a.click();
+    }
+
+    function restoreFromBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.events) || !Array.isArray(parsed.attendances)) {
+            return alert('Format file JSON bukan backup E-Presensi yang valid.');
+          }
+          if (!confirm(\`Ditemukan \${parsed.events.length} acara dan \${parsed.attendances.length} data peserta di file backup. Tambahkan ke arsip History sekarang?\`)) {
+            return;
+          }
+          for (const ev of parsed.events) {
+            const evAtts = parsed.attendances.filter(a => a.event_id === ev.id);
+            await fetch('/api/admin/restore-event', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+              body: JSON.stringify({ event: ev, attendances: evAtts })
+            });
+          }
+          alert('Seluruh arsip kegiatan dan tanda tangan dari file backup berhasil dipulihkan ke History!');
+          await loginAdmin();
+          switchAdminSubTab('history');
+        } catch (err) {
+          alert('Gagal membaca file JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
     }
 
     async function switchManagedEvent() {
@@ -1511,7 +1656,10 @@ export function renderAdminHTML() {
         headers: { 'x-admin-pin': currentPin }
       });
       currentAttendances = await res.json();
+      const ev = allEvents.find(e => e.id === managedEventId);
+      if (ev) ev.attendee_count = currentAttendances.length;
       loadEventIntoAdminUI(managedEventId, currentAttendances);
+      renderHistoryList();
     }
 
     function parseInvitedClient(raw) {
@@ -1536,7 +1684,7 @@ export function renderAdminHTML() {
       let slotHTML = '';
       if (!ev.is_active) {
         slotHTML += \`
-          <div class="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800">⛔ Event Nonaktif (Ditutup)</div>
+          <div class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-800">📦 Diarsipkan (History Lampau)</div>
           <button onclick="toggleEventActiveStatus(\${ev.id}, true)" class="neu-btn w-full py-1.5 text-xs font-bold accent-text mt-1.5">
             ✅ Aktifkan Kembali Event Ini
           </button>
@@ -1560,8 +1708,8 @@ export function renderAdminHTML() {
           slotHTML += \`<button onclick="setEventSlot(2, \${ev.id})" class="neu-btn w-full py-1.5 text-xs font-bold text-teal-800 mt-1.5">+ Pasang sebagai Event 2</button>\`;
         }
 
-        slotHTML += \`<button onclick="toggleEventActiveStatus(\${ev.id}, false)" class="neu-btn w-full py-1.5 text-xs font-bold text-rose-700 mt-1.5">
-          ⛔ Nonaktifkan / Tutup Event
+        slotHTML += \`<button onclick="toggleEventActiveStatus(\${ev.id}, false)" class="neu-btn w-full py-1.5 text-xs font-bold text-slate-700 mt-1.5">
+          📦 Selesai & Arsipkan ke History
         </button>\`;
       }
       statusArea.innerHTML = slotHTML;
@@ -1715,7 +1863,7 @@ export function renderAdminHTML() {
     async function toggleEventActiveStatus(id, isActive) {
       const msg = isActive
         ? 'Aktifkan kembali event ini?'
-        : 'Nonaktifkan event ini? Pengunjung tidak akan bisa mengisi daftar hadir untuk event ini.';
+        : 'Tutup & arsipkan event ini ke History? Data kehadiran dan tanda tangan tetap tersimpan aman.';
       if (!confirm(msg)) return;
 
       await fetch('/api/admin/events/' + id + '/toggle-active', {
@@ -1732,6 +1880,7 @@ export function renderAdminHTML() {
       }
 
       renderEventSelector();
+      renderHistoryList();
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
@@ -1748,6 +1897,7 @@ export function renderAdminHTML() {
         if (ev) ev.is_active = 1;
       }
       renderEventSelector();
+      renderHistoryList();
       loadEventIntoAdminUI(managedEventId, currentAttendances);
     }
 
@@ -1849,22 +1999,19 @@ export function renderAdminHTML() {
     }
 
     function switchAdminSubTab(tab) {
-      const rBox = document.getElementById('admin-sub-rekap');
-      const cBox = document.getElementById('admin-sub-customizer');
-      const bR = document.getElementById('subtab-rekap');
-      const bC = document.getElementById('subtab-customizer');
-
-      if (tab === 'rekap') {
-        rBox.classList.remove('hidden');
-        cBox.classList.add('hidden');
-        bR.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent';
-        bC.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700';
-      } else {
-        rBox.classList.add('hidden');
-        cBox.classList.remove('hidden');
-        bC.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent';
-        bR.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700';
-      }
+      const tabs = ['rekap', 'history', 'customizer'];
+      tabs.forEach(t => {
+        const box = document.getElementById('admin-sub-' + t);
+        const btn = document.getElementById('subtab-' + t);
+        if (t === tab) {
+          box.classList.remove('hidden');
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn-accent';
+        } else {
+          box.classList.add('hidden');
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold neu-btn text-slate-700';
+        }
+      });
+      if (tab === 'history') renderHistoryList();
     }
 
     async function createNewEventPrompt() {
@@ -2008,7 +2155,7 @@ export function renderAdminHTML() {
 
     async function deleteCurrentEvent() {
       if (allEvents.length <= 1) return alert('Minimal harus tersisa 1 acara.');
-      if (!confirm('Hapus acara ini beserta seluruh data kehadirannya?')) return;
+      if (!confirm('Hapus permanen acara ini beserta seluruh data kehadirannya? (Gunakan tombol "Arsipkan ke History" jika hanya ingin menutup acara).')) return;
       await fetch('/api/admin/events/' + managedEventId, {
         method: 'DELETE',
         headers: { 'x-admin-pin': currentPin }
@@ -2027,6 +2174,7 @@ export function renderAdminHTML() {
     }
 
     function exportCSV() {
+      const ev = allEvents.find(e => e.id === managedEventId);
       let csv = 'No,Nama Lengkap,Lembaga/Instansi,Jabatan,NIP,No HP,Jarak GPS (m),Waktu Hadir\\n';
       currentAttendances.forEach((r, i) => {
         csv += \`\${i+1},"\${r.nama}","\${r.instansi}","\${r.jabatan}","\${r.nip}","\${r.phone}","\${r.distance_meters ?? '-'}","\${r.created_at}"\\n\`;
@@ -2035,7 +2183,8 @@ export function renderAdminHTML() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Daftar_Hadir_Kegiatan.csv';
+      const safeTitle = (ev?.title || 'Kegiatan').replace(/[^a-zA-Z0-9]/g, '_');
+      a.download = \`Daftar_Hadir_\${safeTitle}_\${ev?.event_date || ''}.csv\`;
       a.click();
     }
   </script>
