@@ -1,8 +1,8 @@
-name = "absensi-pkkm"
+name = "daftar-kehadiran"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "db_pkkm"
+database_name = "daftar_kehadiran"
 database_id = "0610b060-9959-4131-b528-12afe2ef27b3"
