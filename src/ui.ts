@@ -903,6 +903,7 @@ export function renderAdminHTML() {
   <title>Panel Admin & History — E-Presensi Digital</title>
   <link id="event-favicon" rel="icon" type="image/png" href="data:," />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   ${SHARED_STYLES}
 </head>
 <body class="p-4 md:p-8" data-theme="emerald">
@@ -962,6 +963,12 @@ export function renderAdminHTML() {
         <div class="flex flex-wrap justify-center gap-2 shrink-0">
           <button onclick="openQRModal()" class="neu-btn px-3 py-2 text-xs font-bold text-slate-800">
             📲 QR
+          </button>
+          <button onclick="openScanModal()" class="neu-btn px-3 py-2 text-xs font-bold text-slate-800">
+            📷 Scan
+          </button>
+          <button onclick="openTokensModal()" class="neu-btn px-3 py-2 text-xs font-bold text-slate-800">
+            🎫 QR Undangan
           </button>
           <button onclick="toggleKioskLock()" id="btn-kiosk-toggle" class="neu-btn px-3 py-2 text-xs font-bold text-amber-800">
             🔒 Kiosk
@@ -1358,6 +1365,45 @@ export function renderAdminHTML() {
     </div>
   </div>
 
+  <!-- MODAL 3: SCAN CHECK-IN PANITIA -->
+  <div id="scan-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-md w-full p-6 space-y-4 fade-slide">
+      <div class="flex justify-between items-center">
+        <span class="px-3 py-1 text-xs font-bold accent-badge rounded-full">📷 Scan Check-in Panitia</span>
+        <button onclick="closeScanModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+      <p id="scan-gps-status" class="text-[11px] font-semibold text-slate-500">📡 Mendeteksi lokasi pemindai...</p>
+      <div class="rounded-2xl overflow-hidden bg-slate-900">
+        <video id="scan-video" autoplay playsinline muted class="w-full aspect-[4/3] object-cover"></video>
+      </div>
+      <canvas id="scan-canvas" class="hidden"></canvas>
+      <div id="scan-result" class="hidden p-4 rounded-2xl text-sm font-bold text-center"></div>
+      <div class="flex gap-2">
+        <input type="text" id="scan-manual-input" placeholder="Atau ketik / tempel kode QR manual" class="neu-inset flex-1 px-3.5 py-2.5 text-sm" />
+        <button onclick="manualCheckinScan()" class="neu-btn-accent px-4 py-2.5 text-xs font-bold shrink-0">Catat</button>
+      </div>
+      <p class="text-[11px] text-slate-500 text-center">Arahkan kamera ke QR pribadi peserta. Satu QR hanya bisa dipakai sekali — bila sudah tercatat, layar akan memberitahu.</p>
+      <button onclick="closeScanModal()" class="neu-btn w-full py-2.5 text-xs font-semibold text-slate-700">Tutup Scan</button>
+    </div>
+  </div>
+
+  <!-- MODAL 4: QR UNDANGAN PER PESERTA -->
+  <div id="tokens-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="neu-card max-w-lg w-full p-6 space-y-4 fade-slide max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <span class="px-3 py-1 text-xs font-bold accent-badge rounded-full">🎫 QR Undangan per Peserta</span>
+        <button onclick="closeTokensModal()" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Satu QR untuk satu undangan. Bagikan tautan kartu ke peserta lewat WA — peserta membuka tautan itu dan menunjukkan QR-nya di pintu untuk dipindai panitia.</p>
+      <div class="flex gap-2">
+        <button onclick="generateCheckinTokens()" class="neu-btn-accent flex-1 py-2.5 text-xs font-bold">✨ Buat / Perbarui Kode QR</button>
+        <button onclick="loadCheckinTokens()" class="neu-btn px-4 py-2.5 text-xs font-semibold text-slate-700">🔄 Muat Ulang</button>
+      </div>
+      <div id="tokens-list" class="space-y-3 text-xs"></div>
+      <button onclick="closeTokensModal()" class="neu-btn w-full py-2.5 text-xs font-semibold text-slate-700">Tutup</button>
+    </div>
+  </div>
+
   <!-- MODAL 2: EDIT DATA PESERTA -->
   <div id="edit-att-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
     <div class="neu-card max-w-md w-full p-6 space-y-4 fade-slide">
@@ -1519,6 +1565,223 @@ export function renderAdminHTML() {
       link.download = 'QR_Daftar_Hadir_' + (ev?.id || 1) + '.png';
       link.href = poster.toDataURL('image/png');
       link.click();
+    }
+
+    // =========================================================================
+    // MODE SCAN CHECK-IN PANITIA + QR UNDANGAN
+    // =========================================================================
+    let scanStream = null;
+    let scanRaf = null;
+    let scanActive = false;
+    let scanLat = null;
+    let scanLng = null;
+    let lastScanToken = '';
+    let lastScanAt = 0;
+
+    function parseCheckinCodeClient(raw) {
+      if (!raw) return null;
+      const t = String(raw).trim();
+      if (t.indexOf('CHK:') === 0) {
+        const parts = t.split(':');
+        const token = parts[parts.length - 1] || '';
+        return /^[0-9a-f]{32}$/i.test(token) ? token.toLowerCase() : null;
+      }
+      if (/^[0-9a-f]{32}$/i.test(t)) return t.toLowerCase();
+      return null;
+    }
+
+    function showScanResult(ok, text) {
+      const el = document.getElementById('scan-result');
+      el.classList.remove('hidden');
+      el.className = 'p-4 rounded-2xl text-sm font-bold text-center ' + (ok
+        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+        : 'bg-rose-100 text-rose-800 border border-rose-300');
+      el.innerText = text;
+    }
+
+    async function openScanModal() {
+      if (!managedEventId) return alert('Pilih acara dulu.');
+      document.getElementById('scan-modal').classList.remove('hidden');
+      document.getElementById('scan-result').classList.add('hidden');
+      scanActive = true;
+      scanLat = null;
+      scanLng = null;
+      const gpsEl = document.getElementById('scan-gps-status');
+      gpsEl.innerText = '📡 Mendeteksi lokasi pemindai...';
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            scanLat = pos.coords.latitude;
+            scanLng = pos.coords.longitude;
+            gpsEl.innerText = '✅ Lokasi pemindai terdeteksi (GPS aktif)';
+          },
+          () => { gpsEl.innerText = '⚠️ GPS pemindai tidak aktif — scan akan ditolak bila acara mewajibkan GPS.'; },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      } else {
+        gpsEl.innerText = '⚠️ Browser ini tidak mendukung GPS.';
+      }
+      await startScanCamera();
+    }
+
+    async function startScanCamera() {
+      try {
+        if (typeof jsQR === 'undefined') {
+          return alert('Pustaka pemindai (jsQR) belum termuat. Periksa koneksi internet lalu buka ulang mode Scan.');
+        }
+        scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const video = document.getElementById('scan-video');
+        video.srcObject = scanStream;
+        await video.play();
+        scanTick();
+      } catch (err) {
+        alert('Tidak dapat mengakses kamera. Pastikan izin kamera diaktifkan dan gunakan HTTPS.');
+      }
+    }
+
+    function scanTick() {
+      if (!scanActive) return;
+      const video = document.getElementById('scan-video');
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        const canvas = document.getElementById('scan-canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code && code.data) {
+          const token = parseCheckinCodeClient(code.data);
+          if (token) doCheckinScan(token);
+        }
+      }
+      scanRaf = requestAnimationFrame(scanTick);
+    }
+
+    function stopScanCamera() {
+      scanActive = false;
+      if (scanRaf) cancelAnimationFrame(scanRaf);
+      scanRaf = null;
+      if (scanStream) {
+        scanStream.getTracks().forEach(t => t.stop());
+        scanStream = null;
+      }
+      const video = document.getElementById('scan-video');
+      if (video) video.srcObject = null;
+    }
+
+    function closeScanModal() {
+      stopScanCamera();
+      document.getElementById('scan-modal').classList.add('hidden');
+    }
+
+    function manualCheckinScan() {
+      const raw = document.getElementById('scan-manual-input').value;
+      const token = parseCheckinCodeClient(raw);
+      if (!token) return alert('Kode tidak valid. Tempel kode QR lengkap (CHK:...) atau 32 karakter kodenya.');
+      document.getElementById('scan-manual-input').value = '';
+      doCheckinScan(token);
+    }
+
+    async function doCheckinScan(token) {
+      // Abaikan pemindaian ganda dari frame kamera yang sama (5 detik).
+      if (token === lastScanToken && Date.now() - lastScanAt < 5000) return;
+      lastScanToken = token;
+      lastScanAt = Date.now();
+      try {
+        const res = await fetch('/api/admin/checkin-scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+          body: JSON.stringify({ event_id: managedEventId, token, gps_lat: scanLat, gps_lng: scanLng })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          showScanResult(true, '✅ ' + data.ticket.nama + ' — ' + data.ticket.instansi + ' • Tercatat ' + data.ticket.timestamp);
+          await refreshAttendancesAfterScan();
+        } else {
+          showScanResult(false, '⛔ ' + (data.error || 'Gagal mencatat kehadiran.'));
+        }
+      } catch (err) {
+        showScanResult(false, '⛔ Gagal terhubung ke server. Periksa sinyal lalu pindai ulang.');
+      }
+    }
+
+    async function refreshAttendancesAfterScan() {
+      if (!managedEventId || !currentPin) return;
+      const res = await fetch('/api/admin/attendances/' + managedEventId, {
+        headers: { 'x-admin-pin': currentPin }
+      });
+      if (res.ok) {
+        currentAttendances = await res.json();
+        const ev = allEvents.find(e => e.id === managedEventId);
+        if (ev) ev.attendee_count = currentAttendances.length;
+        loadEventIntoAdminUI(managedEventId, currentAttendances);
+        renderHistoryList();
+      }
+    }
+
+    function openTokensModal() {
+      if (!managedEventId) return alert('Pilih acara dulu.');
+      document.getElementById('tokens-modal').classList.remove('hidden');
+      loadCheckinTokens();
+    }
+
+    function closeTokensModal() {
+      document.getElementById('tokens-modal').classList.add('hidden');
+    }
+
+    async function generateCheckinTokens() {
+      const res = await fetch('/api/admin/events/' + managedEventId + '/generate-tokens', {
+        method: 'POST',
+        headers: { 'x-admin-pin': currentPin }
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Gagal membuat kode QR.');
+      alert(data.created + ' kode QR baru dibuat (' + data.total + ' undangan).');
+      loadCheckinTokens();
+    }
+
+    async function loadCheckinTokens() {
+      const box = document.getElementById('tokens-list');
+      box.innerHTML = '<p class="text-slate-500 text-center py-4">Memuat kode QR...</p>';
+      const res = await fetch('/api/admin/events/' + managedEventId + '/tokens', {
+        headers: { 'x-admin-pin': currentPin }
+      });
+      if (!res.ok) {
+        box.innerHTML = '<p class="text-rose-600 text-center py-4">Gagal memuat. Pastikan migrasi 0001_checkin_tokens.sql sudah dijalankan di D1.</p>';
+        return;
+      }
+      const rows = await res.json();
+      if (!rows.length) {
+        box.innerHTML = '<p class="text-slate-500 text-center py-4">Belum ada kode QR. Tekan "Buat / Perbarui Kode QR" — pastikan daftar undangan sudah diisi di Customizer.</p>';
+        return;
+      }
+      box.innerHTML = rows.map((r, i) => {
+        return '<div class="neu-card p-3 flex items-center gap-3">' +
+          '<div id="token-qr-' + i + '" class="w-[72px] h-[72px] shrink-0 bg-white p-1 rounded-lg border border-slate-200 flex items-center justify-center"></div>' +
+          '<div class="flex-1 min-w-0">' +
+            '<div class="font-bold text-slate-800 truncate">' + r.nama + '</div>' +
+            '<div class="text-slate-500 truncate">' + r.instansi + (r.jabatan && r.jabatan !== '-' ? ' • ' + r.jabatan : '') + '</div>' +
+            '<div class="mt-1 font-semibold ' + (r.used_at ? 'text-emerald-700' : 'text-amber-700') + '">' + (r.used_at ? '✅ Sudah hadir' : '⏳ Belum hadir') + '</div>' +
+          '</div>' +
+          '<button onclick="copyCardLink(\'' + r.token + '\')" class="neu-btn px-3 py-2 font-bold text-emerald-700 shrink-0">🔗 Salin Tautan</button>' +
+        '</div>';
+      }).join('');
+      rows.forEach((r, i) => {
+        const el = document.getElementById('token-qr-' + i);
+        if (el && typeof QRCode !== 'undefined') {
+          new QRCode(el, { text: 'CHK:' + managedEventId + ':' + r.token, width: 64, height: 64, correctLevel: QRCode.CorrectLevel.M });
+        }
+      });
+    }
+
+    function copyCardLink(token) {
+      const url = window.location.origin + '/kartu?e=' + managedEventId + '&t=' + token;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => alert('Tautan kartu disalin. Kirim lewat WA ke peserta.'));
+      } else {
+        prompt('Salin tautan kartu ini:', url);
+      }
     }
 
     async function loginAdmin() {
@@ -2240,6 +2503,70 @@ export function renderAdminHTML() {
       a.download = \`Daftar_Hadir_\${safeTitle}_\${ev?.event_date || ''}.csv\`;
       a.click();
     }
+  </script>
+</body>
+</html>`;
+}
+
+// 3. KARTU QR PRIBADI PESERTA (/kartu?e=<event_id>&t=<token>)
+// Peserta membuka tautan ini dari WA dan menunjukkan QR-nya di pintu untuk
+// dipindai panitia. Halaman ini tidak mencatat kehadiran apa pun.
+export function renderCardHTML() {
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kartu QR Kehadiran — E-Presensi Digital</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  ${SHARED_STYLES}
+</head>
+<body class="p-4 md:p-8" data-theme="emerald">
+  <div class="max-w-md mx-auto">
+    <div class="neu-card p-6 md:p-8 text-center space-y-4">
+      <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">E-Presensi Digital</span>
+      <div>
+        <h1 id="card-event-title" class="text-xl font-bold text-slate-800">Memuat kartu...</h1>
+        <p id="card-event-org" class="text-xs font-semibold accent-text mt-0.5">-</p>
+        <p id="card-event-meta" class="text-xs text-slate-500 mt-1">-</p>
+      </div>
+      <div class="p-5 rounded-2xl bg-white border border-slate-200">
+        <div id="card-qrcode" class="flex justify-center py-2"></div>
+        <div id="card-name" class="font-bold text-slate-800 mt-2">-</div>
+        <div id="card-instansi" class="text-xs text-slate-500">-</div>
+      </div>
+      <div id="card-status" class="p-3 rounded-2xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">Tunjukkan QR ini di pintu masuk untuk dipindai panitia.</div>
+      <p class="text-[11px] text-slate-500">Satu QR hanya berlaku untuk satu orang dan satu acara. Jangan bagikan ke orang lain.</p>
+    </div>
+  </div>
+
+  <script>
+    async function loadCard() {
+      const params = new URLSearchParams(window.location.search);
+      const e = params.get('e') || '';
+      const t = params.get('t') || '';
+      const res = await fetch('/api/card?e=' + encodeURIComponent(e) + '&t=' + encodeURIComponent(t));
+      if (!res.ok) {
+        document.getElementById('card-event-title').innerText = 'Kartu tidak ditemukan';
+        document.getElementById('card-event-org').innerText = 'Periksa kembali tautan dari panitia.';
+        return;
+      }
+      const d = await res.json();
+      document.getElementById('card-event-title').innerText = d.event_title;
+      document.getElementById('card-event-org').innerText = d.organizer;
+      document.getElementById('card-event-meta').innerText = d.event_date + ' • ' + d.location_name;
+      document.getElementById('card-name').innerText = d.nama;
+      document.getElementById('card-instansi').innerText = d.instansi + (d.jabatan && d.jabatan !== '-' ? ' • ' + d.jabatan : '');
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(document.getElementById('card-qrcode'), { text: 'CHK:' + d.event_id + ':' + d.token, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.H });
+      }
+      if (d.checked_in) {
+        const st = document.getElementById('card-status');
+        st.className = 'p-3 rounded-2xl text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300';
+        st.innerText = '✅ Sudah tercatat hadir.';
+      }
+    }
+    loadCard();
   </script>
 </body>
 </html>`;
