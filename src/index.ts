@@ -73,6 +73,94 @@ function parseInvitedList(raw: string) {
     .filter((item) => item.nama.length > 0);
 }
 
+// ---- Validasi kehadiran (server-side, jangan hanya mengandalkan browser) ----
+
+// Gelar yang diabaikan saat membandingkan nama, supaya "Drs. H. Ahmad Fauzi, M.Pd."
+// cocok dengan "Ahmad Fauzi" di daftar undangan. Hanya untuk pencocokan, nama
+// asli yang diketik peserta tetap disimpan apa adanya.
+const GELAR_TOKENS = new Set([
+  'dr', 'drs', 'h', 'hj', 'kh', 'ust', 'ustadz', 'ustadzah', 'prof', 'ir',
+  'spd', 'mpd', 'spdi', 'mpdi', 'sag', 'mag', 'ssi', 'msi', 'se', 'sh',
+  'mh', 'mm', 'phd', 'st', 'mt', 'sos', 'mhum', 'spsi', 'mpsi'
+]);
+
+function normalizeNameForMatch(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[.,;:'"()\-]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 0 && !GELAR_TOKENS.has(t))
+    .join(' ');
+}
+
+function normalizeTextForMatch(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[.,;:'"()\-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+}
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const dp = ((lat2 - lat1) * Math.PI) / 180;
+  const dl = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dp / 2) * Math.sin(dp / 2) +
+    Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+// Menolak payload gambar kosong / palsu sederhana: harus data URL gambar yang
+// sah dan cukup besar untuk sebuah coretan TTD atau foto. Ini bukan verifikasi
+// wajah — foto yang benar-benar diambil dari kamera lain tetap bisa lolos.
+function isRealImageDataUrl(value: any, minBase64Length: number): boolean {
+  if (typeof value !== 'string') return false;
+  const m = value.match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/);
+  return !!m && m[2].length >= minBase64Length;
+}
+
+function clientIp(c: any): string {
+  return (
+    c.req.header('cf-connecting-ip') ||
+    (c.req.header('x-forwarded-for') || '').split(',')[0].trim() ||
+    'unknown'
+  );
+}
+
+// Pembatas percobaan berbasis memori (per isolate Worker, jadi best-effort:
+// cukup untuk memperlambat spam / tebakan PIN, bukan pengaman absolut).
+type AttemptEntry = { count: number; firstAt: number; lockedUntil: number };
+const attemptStore = new Map<string, AttemptEntry>();
+
+function noteAttempt(key: string, limit: number, windowMs: number, lockMs: number): boolean {
+  const now = Date.now();
+  const entry = attemptStore.get(key);
+  if (entry && entry.lockedUntil > now) return false;
+  if (!entry || now - entry.firstAt > windowMs) {
+    attemptStore.set(key, { count: 1, firstAt: now, lockedUntil: 0 });
+    return true;
+  }
+  entry.count += 1;
+  if (entry.count > limit) {
+    entry.lockedUntil = now + lockMs;
+    return false;
+  }
+  return true;
+}
+
+function clearAttempts(key: string) {
+  attemptStore.delete(key);
+}
+
+function isLocked(key: string): boolean {
+  const entry = attemptStore.get(key);
+  return !!entry && entry.lockedUntil > Date.now();
+}
+
 app.get('/', (c) => {
   return c.html(renderVisitorHTML());
 });
@@ -137,10 +225,22 @@ app.get('/api/public-events', async (c) => {
 
 app.post('/api/attendance', async (c) => {
   const body = await c.req.json();
-  const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters } = body;
+  const { event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters, gps_lat, gps_lng } = body;
 
-  if (!event_id || !nama) {
-    return c.json({ error: 'Nama peserta wajib diisi.' }, 400);
+  if (!event_id || !nama || typeof nama !== 'string' || nama.trim().length < 3 || nama.trim().length > 100) {
+    return c.json({ error: 'Nama peserta wajib diisi (minimal 3 huruf).' }, 400);
+  }
+  if (/https?:\/\/|[<>]/.test(nama)) {
+    return c.json({ error: 'Nama peserta tidak valid.' }, 400);
+  }
+  const namaTrim = nama.trim();
+  const instansiTrim = typeof instansi === 'string' ? instansi.trim() : '-';
+  const jabatanTrim = typeof jabatan === 'string' ? jabatan.trim() : '-';
+
+  // Batasi percobaan per nama+acara (bukan per IP, karena banyak peserta bisa
+  // berbagi satu WiFi di aula): maksimal 5 percobaan per 10 menit per nama.
+  if (!noteAttempt(`att:${event_id}:${normalizeNameForMatch(namaTrim)}`, 5, 10 * 60 * 1000, 10 * 60 * 1000)) {
+    return c.json({ error: 'Terlalu banyak percobaan untuk nama ini. Coba lagi 10 menit lagi.' }, 429);
   }
 
   const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(event_id).first();
@@ -151,38 +251,85 @@ app.post('/api/attendance', async (c) => {
     return c.json({ error: sched.reason || 'Daftar hadir sedang ditutup.' }, 403);
   }
 
+  // Cocokkan undangan dengan nama yang dinormalisasi (gelar & tanda baca
+  // diabaikan), supaya "Drs. H. Ahmad Fauzi, M.Pd." cocok dengan "Ahmad Fauzi".
   if (event.restrict_to_invited) {
     const invited = parseInvitedList(event.invited_list);
     if (invited.length > 0) {
-      const matched = invited.some(
-        (inv) => inv.nama.toLowerCase().trim() === nama.toLowerCase().trim()
-      );
+      const wanted = normalizeNameForMatch(namaTrim);
+      const matched = invited.some((inv) => normalizeNameForMatch(inv.nama) === wanted);
       if (!matched) {
         return c.json(
-          { error: `Nama "${nama.trim()}" tidak tercantum dalam daftar undangan acara ini.` },
+          { error: `Nama "${namaTrim}" tidak tercantum dalam daftar undangan acara ini.` },
           403
         );
       }
     }
   }
 
-  if (event.prevent_duplicate) {
-    const dup = await c.env.DB.prepare(
-      'SELECT id FROM attendances WHERE event_id = ? AND LOWER(TRIM(nama)) = LOWER(TRIM(?)) AND LOWER(TRIM(instansi)) = LOWER(TRIM(?))'
-    )
-      .bind(event_id, nama, instansi || '-')
-      .first();
+  // Anti-duplikat SELALU diberlakukan di server (tidak lagi bergantung pada
+  // toggle di Customizer yang bisa mati tanpa sengaja): nama yang sama dari
+  // lembaga yang sama, setelah dinormalisasi, hanya boleh tercatat sekali.
+  // NIP yang sama — bila diisi — juga dihitung duplikat.
+  const { results: existingRows } = await c.env.DB.prepare(
+    'SELECT nama, instansi, nip FROM attendances WHERE event_id = ?'
+  )
+    .bind(event_id)
+    .all();
+  const wantedName = normalizeNameForMatch(namaTrim);
+  const wantedInstansi = normalizeTextForMatch(instansiTrim);
+  const nipClean = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : '';
+  const isDup = (existingRows || []).some((row: any) => {
+    if (normalizeNameForMatch(row.nama) === wantedName && normalizeTextForMatch(row.instansi) === wantedInstansi) {
+      return true;
+    }
+    if (nipClean && typeof row.nip === 'string' && row.nip.replace(/[\s-]/g, '') === nipClean) {
+      return true;
+    }
+    return false;
+  });
+  if (isDup) {
+    return c.json({ error: 'Data atas nama "' + namaTrim + '" sudah tercatat pada daftar hadir acara ini.' }, 409);
+  }
 
-    if (dup) {
-      return c.json({ error: 'Data atas nama "' + nama.trim() + '" sudah tercatat pada daftar hadir acara ini.' }, 409);
+  // Bila kolom NIP / No HP diaktifkan di acara, isinya wajib dan harus wajar.
+  if (event.show_nip) {
+    if (!nipClean || nipClean.length < 5 || nipClean.length > 30 || !/^[A-Za-z0-9]+$/.test(nipClean)) {
+      return c.json({ error: 'NIP / NUPTK / NIK wajib diisi dengan benar.' }, 400);
+    }
+  }
+  if (event.show_phone) {
+    const phoneDigits = typeof phone === 'string' ? phone.replace(/[^0-9]/g, '') : '';
+    const phoneOk =
+      phoneDigits.length >= 9 && phoneDigits.length <= 15 && /^(08|628)/.test(phoneDigits);
+    if (!phoneOk) {
+      return c.json({ error: 'Nomor WhatsApp / HP wajib diisi dengan benar (contoh: 081234567890).' }, 400);
     }
   }
 
-  if (event.show_ttd && !ttd_base64) {
-    return c.json({ error: 'Tanda tangan digital wajib diisi.' }, 400);
+  if (event.show_ttd && !isRealImageDataUrl(ttd_base64, 500)) {
+    return c.json({ error: 'Tanda tangan digital wajib dibubuhkan (bukan kanvas kosong).' }, 400);
   }
-  if (event.show_selfie && !selfie_base64) {
-    return c.json({ error: 'Foto wajah (selfie) wajib diambil.' }, 400);
+  if (event.show_selfie && !isRealImageDataUrl(selfie_base64, 3000)) {
+    return c.json({ error: 'Foto wajah (selfie) wajib diambil dari kamera.' }, 400);
+  }
+
+  // Verifikasi GPS DI SERVER: jarak dihitung ulang dari koordinat yang dikirim
+  // peserta, bukan percaya pada angka distance_meters dari browser. Bila
+  // koordinat acara belum pernah diisi panitia (0), pemeriksaan dilewati
+  // supaya tidak memblokir semua peserta.
+  let serverDistance: number | null = null;
+  if (event.gps_enabled && Number(event.gps_lat) !== 0 && Number(event.gps_lng) !== 0) {
+    const lat = Number(gps_lat);
+    const lng = Number(gps_lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return c.json({ error: 'Lokasi GPS wajib diaktifkan dan diizinkan untuk mengisi daftar hadir.' }, 403);
+    }
+    serverDistance = haversineMeters(lat, lng, Number(event.gps_lat), Number(event.gps_lng));
+    const maxRadius = Number(event.gps_radius_meters) || 100;
+    if (serverDistance > maxRadius) {
+      return c.json({ error: `Anda berada di luar radius lokasi acara (${serverDistance} meter, maksimal ${maxRadius} meter).` }, 403);
+    }
   }
 
   const ins = await c.env.DB.prepare(
@@ -191,14 +338,14 @@ app.post('/api/attendance', async (c) => {
   )
     .bind(
       event_id,
-      nama.trim(),
-      instansi || '-',
-      jabatan || '-',
+      namaTrim,
+      instansiTrim || '-',
+      jabatanTrim || '-',
       nip || '-',
       phone || '-',
       ttd_base64 || '',
       selfie_base64 || '',
-      distance_meters !== undefined ? distance_meters : null
+      serverDistance !== null ? serverDistance : distance_meters !== undefined ? distance_meters : null
     )
     .run();
 
@@ -209,9 +356,9 @@ app.post('/api/attendance', async (c) => {
     ticket: {
       attendance_id: ins.meta.last_row_id,
       ticket_code: `HDR-${event_id}-${ins.meta.last_row_id}`,
-      nama: nama.trim(),
-      instansi: instansi || '-',
-      jabatan: jabatan || '-',
+      nama: namaTrim,
+      instansi: instansiTrim || '-',
+      jabatan: jabatanTrim || '-',
       event_title: event.title,
       organizer: event.organizer,
       event_date: event.event_date,
@@ -225,20 +372,37 @@ app.post('/api/attendance', async (c) => {
   });
 });
 
+// Kunci PIN admin setelah 5 kali salah dalam 15 menit (terkunci 15 menit).
+// Best-effort berbasis memori per isolate Worker — memperlambat tebakan PIN,
+// bukan pengganti menyimpan PIN sebagai hash di database.
 async function verifyPin(c: any) {
+  const ip = clientIp(c);
+  if (isLocked(`pin:${ip}`)) return false;
   const pin = c.req.header('x-admin-pin');
   const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
-  return cfg && cfg.admin_pin === pin;
+  const ok = !!(cfg && cfg.admin_pin === pin);
+  if (ok) {
+    clearAttempts(`pin:${ip}`);
+  } else {
+    noteAttempt(`pin:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+  }
+  return ok;
 }
 
 // Init Admin: Muat seluruh acara beserta jumlah peserta masing-masing untuk History
 app.post('/api/admin/init', async (c) => {
   const { pin } = await c.req.json();
+  const ip = clientIp(c);
+  if (isLocked(`pin:${ip}`)) {
+    return c.json({ error: 'Terlalu banyak percobaan PIN yang salah. Coba lagi 15 menit lagi.' }, 429);
+  }
   const cfg: any = await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first();
 
   if (!cfg || cfg.admin_pin !== pin) {
+    noteAttempt(`pin:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
     return c.json({ error: 'PIN Admin salah!' }, 401);
   }
+  clearAttempts(`pin:${ip}`);
 
   const { results: events } = await c.env.DB.prepare(`
     SELECT e.*, (SELECT COUNT(*) FROM attendances a WHERE a.event_id = e.id) AS attendee_count
