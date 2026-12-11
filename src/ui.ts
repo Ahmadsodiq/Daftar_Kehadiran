@@ -322,6 +322,8 @@ export function renderVisitorHTML() {
     let cameraStream = null;
     let capturedSelfieBase64 = '';
     let userDistanceMeters = null;
+    let userLat = null;
+    let userLng = null;
     let isLocationValid = true;
     let isDrawing = false;
     let hasSigned = false;
@@ -508,10 +510,17 @@ export function renderVisitorHTML() {
       }
     }
 
+    // Samakan dengan normalisasi di server: gelar & tanda baca diabaikan saat
+    // mencocokkan nama, supaya "Ahmad Fauzi" menemukan "Drs. H. Ahmad Fauzi, M.Pd."
+    function normalizeNameClient(raw) {
+      const gelar = new Set(['dr','drs','h','hj','kh','ust','ustadz','ustadzah','prof','ir','spd','mpd','spdi','mpdi','sag','mag','ssi','msi','se','sh','mh','mm','phd','st','mt','sos','mhum','spsi','mpsi']);
+      return (raw || '').toLowerCase().replace(/[.,;:'"()\-]/g, ' ').split(/\s+/).filter(t => t && !gelar.has(t)).join(' ');
+    }
+
     function handleInvitedAutocomplete() {
       if (!activeEvent || !activeEvent.invited_parsed) return;
-      const typed = document.getElementById('field-nama').value.trim().toLowerCase();
-      const found = activeEvent.invited_parsed.find(p => p.nama.toLowerCase() === typed);
+      const typed = normalizeNameClient(document.getElementById('field-nama').value);
+      const found = activeEvent.invited_parsed.find(p => normalizeNameClient(p.nama) === typed);
       if (!found) return;
 
       const fInst = document.getElementById('field-instansi');
@@ -541,6 +550,12 @@ export function renderVisitorHTML() {
       banner.className = 'mb-6 p-4 rounded-2xl border text-xs bg-amber-50 border-amber-300 text-amber-900';
       title.innerText = '📡 Mendeteksi posisi GPS Anda...';
       btn.disabled = true;
+      // Sampai lokasi berhasil diverifikasi, peserta belum boleh submit.
+      // (Sebelumnya nilai awalnya true, jadi submit lewat tombol Enter bisa
+      // lolos sebelum GPS selesai diperiksa.)
+      isLocationValid = false;
+      userLat = null;
+      userLng = null;
 
       if (!navigator.geolocation) {
         title.innerText = '❌ Browser tidak mendukung GPS';
@@ -549,6 +564,8 @@ export function renderVisitorHTML() {
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
           const dist = calculateHaversine(
             pos.coords.latitude,
             pos.coords.longitude,
@@ -573,6 +590,9 @@ export function renderVisitorHTML() {
           }
         },
         () => {
+          isLocationValid = false;
+          userLat = null;
+          userLng = null;
           title.innerText = '⚠️ Izin Lokasi Ditolak';
           desc.innerText = 'Aktifkan GPS dan izinkan akses lokasi pada browser, lalu tekan Cek Ulang.';
         },
@@ -696,7 +716,9 @@ export function renderVisitorHTML() {
         phone: document.getElementById('field-phone')?.value || '-',
         ttd_base64: activeEvent.show_ttd ? canvas.toDataURL('image/png') : '',
         selfie_base64: activeEvent.show_selfie ? capturedSelfieBase64 : '',
-        distance_meters: userDistanceMeters
+        distance_meters: userDistanceMeters,
+        gps_lat: userLat,
+        gps_lng: userLng
       };
 
       const res = await fetch('/api/attendance', {
