@@ -1792,7 +1792,11 @@ export function renderAdminHTML() {
         body: JSON.stringify({ pin })
       });
 
-      if (!res.ok) return alert('PIN Admin salah!');
+      if (!res.ok) {
+        let msg = 'PIN Admin salah!';
+        try { const e = await res.json(); if (e && e.error) msg = e.error; } catch (_) {}
+        return alert(msg);
+      }
       const data = await res.json();
       currentPin = pin;
       allEvents = data.events;
