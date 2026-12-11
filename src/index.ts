@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { renderVisitorHTML, renderAdminHTML } from './ui';
+import { renderVisitorHTML, renderAdminHTML, renderCardHTML } from './ui';
 
 type Bindings = {
   DB: D1Database;
@@ -123,6 +123,30 @@ function isRealImageDataUrl(value: any, minBase64Length: number): boolean {
   return !!m && m[2].length >= minBase64Length;
 }
 
+// ---- Kode QR check-in panitia ----
+// Isi QR peserta: "CHK:<event_id>:<token>" (token 32 karakter heksa acak).
+// Token disimpan di tabel checkin_tokens (lihat migrations/0001_checkin_tokens.sql)
+// dan hanya berlaku bila dipindai lewat mode Scan admin yang sudah login PIN.
+function makeCheckinToken(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function parseCheckinCode(raw: any): string | null {
+  if (typeof raw !== 'string') return null;
+  const t = raw.trim();
+  if (t.startsWith('CHK:')) {
+    const parts = t.split(':');
+    const token = parts[parts.length - 1] || '';
+    return /^[0-9a-f]{32}$/i.test(token) ? token.toLowerCase() : null;
+  }
+  if (/^[0-9a-f]{32}$/i.test(t)) return t.toLowerCase();
+  return null;
+}
+
 function clientIp(c: any): string {
   return (
     c.req.header('cf-connecting-ip') ||
@@ -168,6 +192,44 @@ app.get('/', (c) => {
 app.get('/admin', (c) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
   return c.html(renderAdminHTML());
+});
+
+// Kartu QR pribadi peserta (dibuka dari tautan yang dibagikan panitia lewat WA).
+// Halaman ini hanya menampilkan QR; pencatatan hadir tetap lewat mode Scan admin.
+app.get('/kartu', (c) => {
+  return c.html(renderCardHTML());
+});
+
+// Data kartu QR berdasarkan token (token adalah kuncinya; tanpa token yang sah
+// tidak ada data yang ditampilkan).
+app.get('/api/card', async (c) => {
+  const eventId = Number(c.req.query('e'));
+  const token = parseCheckinCode(c.req.query('t'));
+  if (!eventId || !token) return c.json({ error: 'Kartu tidak ditemukan.' }, 404);
+
+  const row: any = await c.env.DB.prepare(
+    'SELECT * FROM checkin_tokens WHERE event_id = ? AND token = ?'
+  )
+    .bind(eventId, token)
+    .first();
+  if (!row) return c.json({ error: 'Kartu tidak ditemukan.' }, 404);
+
+  const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
+  if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  return c.json({
+    event_id: eventId,
+    event_title: event.title,
+    organizer: event.organizer,
+    event_date: event.event_date,
+    location_name: event.location_name,
+    nama: row.nama,
+    instansi: row.instansi,
+    jabatan: row.jabatan,
+    token: row.token,
+    checked_in: !!row.used_at,
+    checked_in_at: row.used_at || null
+  });
 });
 
 app.get('/api/public-events', async (c) => {
@@ -388,6 +450,148 @@ async function verifyPin(c: any) {
   }
   return ok;
 }
+
+// ---- Mode Scan check-in panitia ----
+
+// Buat kode QR untuk semua undangan acara ini (yang belum punya kode dilewati
+// yang sudah ada, jadi aman dipanggil ulang bila daftar undangan bertambah).
+app.post('/api/admin/events/:id/generate-tokens', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(id).first();
+  if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  const invited = parseInvitedList(event.invited_list);
+  const { results: existing } = await c.env.DB.prepare(
+    'SELECT nama, instansi FROM checkin_tokens WHERE event_id = ?'
+  )
+    .bind(id)
+    .all();
+  const have = new Set(
+    (existing || []).map((r: any) => normalizeNameForMatch(r.nama) + '|' + normalizeTextForMatch(r.instansi))
+  );
+
+  let created = 0;
+  for (const inv of invited) {
+    const key = normalizeNameForMatch(inv.nama) + '|' + normalizeTextForMatch(inv.instansi || '-');
+    if (have.has(key)) continue;
+    await c.env.DB.prepare(
+      'INSERT INTO checkin_tokens (event_id, nama, instansi, jabatan, token) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(id, inv.nama, inv.instansi || '-', inv.jabatan || '-', makeCheckinToken())
+      .run();
+    have.add(key);
+    created += 1;
+  }
+  return c.json({ success: true, created, total: invited.length });
+});
+
+// Daftar kode QR acara ini (hanya admin).
+app.get('/api/admin/events/:id/tokens', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const id = Number(c.req.param('id'));
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, event_id, nama, instansi, jabatan, token, used_at, attendance_id FROM checkin_tokens WHERE event_id = ? ORDER BY nama ASC'
+  )
+    .bind(id)
+    .all();
+  return c.json(results || []);
+});
+
+// Pindai QR peserta (dipanggil dari mode Scan admin yang sudah login PIN).
+// QR saja tidak cukup: permintaan ini wajib membawa PIN admin, dan bila GPS
+// acara diaktifkan, lokasi pemindai (panitia di pintu) diverifikasi di server.
+app.post('/api/admin/checkin-scan', async (c) => {
+  if (!(await verifyPin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  const body = await c.req.json();
+  const eventId = Number(body.event_id);
+  const token = parseCheckinCode(body.token);
+  if (!eventId || !token) return c.json({ error: 'Kode QR tidak valid.' }, 400);
+
+  const event: any = await c.env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
+  if (!event) return c.json({ error: 'Acara tidak ditemukan.' }, 404);
+
+  const sched = checkEventSchedule(event);
+  if (!sched.open) {
+    return c.json({ error: sched.reason || 'Daftar hadir sedang ditutup.' }, 403);
+  }
+
+  const row: any = await c.env.DB.prepare(
+    'SELECT * FROM checkin_tokens WHERE event_id = ? AND token = ?'
+  )
+    .bind(eventId, token)
+    .first();
+  if (!row) return c.json({ error: 'Kode QR tidak dikenal untuk acara ini.' }, 404);
+  if (row.used_at) {
+    return c.json({ error: `"${row.nama}" sudah tercatat hadir.`, already_checked_in: true }, 409);
+  }
+
+  // Bila peserta sudah mengisi form manual sebelumnya, jangan catat ganda:
+  // tandai kode QR-nya sebagai terpakai dengan data kehadiran yang sudah ada.
+  const { results: existingRows } = await c.env.DB.prepare(
+    'SELECT id, nama, instansi FROM attendances WHERE event_id = ?'
+  )
+    .bind(eventId)
+    .all();
+  const dup = (existingRows || []).find(
+    (r: any) =>
+      normalizeNameForMatch(r.nama) === normalizeNameForMatch(row.nama) &&
+      normalizeTextForMatch(r.instansi) === normalizeTextForMatch(row.instansi)
+  );
+  if (dup) {
+    await c.env.DB.prepare(
+      "UPDATE checkin_tokens SET used_at = datetime('now'), attendance_id = ? WHERE id = ?"
+    )
+      .bind(dup.id, row.id)
+      .run();
+    return c.json({ error: `"${row.nama}" sudah tercatat hadir (lewat form).`, already_checked_in: true }, 409);
+  }
+
+  // Verifikasi GPS pemindai di server (panitia berdiri di pintu acara).
+  let serverDistance: number | null = null;
+  if (event.gps_enabled && Number(event.gps_lat) !== 0 && Number(event.gps_lng) !== 0) {
+    const lat = Number(body.gps_lat);
+    const lng = Number(body.gps_lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return c.json({ error: 'Lokasi GPS pemindai wajib aktif untuk mode Scan.' }, 403);
+    }
+    serverDistance = haversineMeters(lat, lng, Number(event.gps_lat), Number(event.gps_lng));
+    const maxRadius = Number(event.gps_radius_meters) || 100;
+    if (serverDistance > maxRadius) {
+      return c.json({ error: `Pemindai berada di luar radius lokasi acara (${serverDistance} meter, maksimal ${maxRadius} meter).` }, 403);
+    }
+  }
+
+  const ins = await c.env.DB.prepare(
+    `INSERT INTO attendances (event_id, nama, instansi, jabatan, nip, phone, ttd_base64, selfie_base64, distance_meters)
+     VALUES (?, ?, ?, ?, '-', '-', '', '', ?)`
+  )
+    .bind(eventId, row.nama, row.instansi, row.jabatan, serverDistance)
+    .run();
+
+  await c.env.DB.prepare(
+    "UPDATE checkin_tokens SET used_at = datetime('now'), attendance_id = ? WHERE id = ?"
+  )
+    .bind(ins.meta.last_row_id, row.id)
+    .run();
+
+  const wibNow = new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' WIB';
+  return c.json({
+    success: true,
+    ticket: {
+      attendance_id: ins.meta.last_row_id,
+      ticket_code: `HDR-${eventId}-${ins.meta.last_row_id}`,
+      nama: row.nama,
+      instansi: row.instansi,
+      jabatan: row.jabatan,
+      event_title: event.title,
+      organizer: event.organizer,
+      event_date: event.event_date,
+      location_name: event.location_name,
+      timestamp: wibNow
+    }
+  });
+});
 
 // Init Admin: Muat seluruh acara beserta jumlah peserta masing-masing untuk History
 app.post('/api/admin/init', async (c) => {
