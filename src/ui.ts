@@ -52,12 +52,16 @@ const SHARED_STYLES = `
       background: var(--bg-base);
       border-radius: 16px;
       box-shadow: inset 5px 5px 10px var(--shadow-dark), inset -5px -5px 10px var(--shadow-light);
-      border: 1px solid rgba(255,255,255,0.5);
+      border: 1px solid rgba(100,116,139,0.35);
       transition: all 0.25s ease;
     }
     .neu-inset:focus {
       outline: none;
       box-shadow: inset 6px 6px 12px var(--shadow-dark), inset -6px -6px 12px var(--shadow-light), 0 0 0 2px var(--accent-1);
+    }
+    .neu-inset::placeholder {
+      color: #64748b;
+      opacity: 1;
     }
     .neu-btn {
       background: var(--bg-base);
@@ -171,7 +175,7 @@ export function renderVisitorHTML() {
         </div>
       </div>
 
-      <a id="admin-entry-link" href="/admin" class="neu-btn px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 shrink-0">
+      <a id="admin-entry-link" href="/admin" class="neu-btn px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-900 shrink-0">
         ⚙️ Admin
       </a>
     </header>
@@ -237,7 +241,7 @@ export function renderVisitorHTML() {
               <div id="gps-status-title" class="font-bold text-sm">Mendeteksi Lokasi GPS...</div>
               <div id="gps-status-desc" class="mt-0.5 opacity-90">Pastikan izin lokasi (GPS) di browser Anda aktif.</div>
             </div>
-            <button type="button" onclick="checkUserLocation()" class="neu-btn px-3 py-1.5 font-semibold shrink-0">
+            <button type="button" onclick="checkUserLocation()" class="neu-btn px-4 py-2.5 font-semibold shrink-0">
               🔄 Cek Ulang
             </button>
           </div>
@@ -246,7 +250,7 @@ export function renderVisitorHTML() {
         <form id="form-absensi" class="space-y-5">
           <div>
             <div class="flex justify-between items-center mb-2">
-              <label class="text-sm font-semibold text-slate-700">Nama Lengkap & Gelar *</label>
+              <label class="text-sm font-semibold text-slate-700">Nama Lengkap & Gelar <span class="text-rose-600">*</span></label>
               <span id="invited-hint-badge" class="hidden text-[11px] font-semibold accent-text">✨ Ketik nama untuk isi otomatis</span>
             </div>
             <input type="text" id="field-nama" list="invited-datalist" oninput="handleInvitedAutocomplete()" required placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd." class="neu-inset w-full px-4 py-3.5 text-sm" />
@@ -254,12 +258,12 @@ export function renderVisitorHTML() {
           </div>
 
           <div id="wrap-instansi">
-            <label id="lbl-instansi" class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga / Instansi *</label>
+            <label id="lbl-instansi" class="block text-sm font-semibold text-slate-700 mb-2">Asal Lembaga / Instansi <span class="text-rose-600">*</span></label>
             <div id="input-instansi-container"></div>
           </div>
 
           <div id="wrap-jabatan">
-            <label id="lbl-jabatan" class="block text-sm font-semibold text-slate-700 mb-2">Jabatan *</label>
+            <label id="lbl-jabatan" class="block text-sm font-semibold text-slate-700 mb-2">Jabatan <span class="text-rose-600">*</span></label>
             <div id="input-jabatan-container"></div>
           </div>
 
@@ -275,8 +279,8 @@ export function renderVisitorHTML() {
 
           <div id="wrap-selfie" class="hidden">
             <div class="flex justify-between items-center mb-2">
-              <label class="text-sm font-semibold text-slate-700">Foto Wajah Kehadiran (Selfie Kamera) *</label>
-              <button type="button" id="btn-retake-selfie" onclick="startCamera()" class="hidden neu-btn px-3 py-1 text-xs font-semibold text-rose-600">
+              <label class="text-sm font-semibold text-slate-700">Foto Wajah Kehadiran (Selfie Kamera) <span class="text-rose-600">*</span></label>
+              <button type="button" id="btn-retake-selfie" onclick="startCamera()" class="hidden neu-btn px-4 py-2.5 text-sm font-semibold text-rose-600">
                 Ulangi Foto
               </button>
             </div>
@@ -296,13 +300,14 @@ export function renderVisitorHTML() {
 
           <div id="wrap-ttd">
             <div class="flex justify-between items-center mb-2">
-              <label class="text-sm font-semibold text-slate-700">Tanda Tangan Digital *</label>
-              <button type="button" onclick="clearCanvas()" class="neu-btn px-3 py-1 text-xs font-semibold text-rose-600">
+              <label class="text-sm font-semibold text-slate-700">Tanda Tangan Digital <span class="text-rose-600">*</span></label>
+              <button type="button" onclick="clearCanvas()" class="neu-btn px-4 py-2.5 text-sm font-semibold text-rose-600">
                 Ulangi TTD
               </button>
             </div>
-            <div class="neu-inset p-2 bg-white/70">
+            <div class="neu-inset p-2 bg-white/70 relative">
               <canvas id="sig-canvas" class="w-full h-44 rounded-xl cursor-crosshair touch-none"></canvas>
+              <div id="sig-hint" class="absolute inset-0 flex items-center justify-center pointer-events-none text-sm font-medium text-slate-400 select-none">✍️ Tanda tangan di sini</div>
             </div>
           </div>
 
@@ -435,8 +440,18 @@ export function renderVisitorHTML() {
       loadPublicEvents(eventId);
     }
 
+    function formatTanggalID(iso) {
+      if (!iso) return '-';
+      const m = String(iso).match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+      if (!m) return iso;
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][d.getDay()];
+      const bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][d.getMonth()];
+      return hari + ', ' + d.getDate() + ' ' + bulan + ' ' + d.getFullYear();
+    }
+
     function applySelectedEventToForm(ev) {
-      document.getElementById('info-date').innerText = ev.event_date;
+      document.getElementById('info-date').innerText = formatTanggalID(ev.event_date);
       document.getElementById('info-location').innerText = ev.location_name;
 
       const timeWrap = document.getElementById('info-time-wrap');
@@ -460,7 +475,7 @@ export function renderVisitorHTML() {
 
       const wrapInst = document.getElementById('wrap-instansi');
       const contInst = document.getElementById('input-instansi-container');
-      document.getElementById('lbl-instansi').innerText = (ev.instansi_label || 'Asal Lembaga') + ' *';
+      document.getElementById('lbl-instansi').innerHTML = (ev.instansi_label || 'Asal Lembaga') + ' <span class="text-rose-600">*</span>';
       if (ev.instansi_mode === 'hidden') {
         wrapInst.classList.add('hidden');
       } else {
@@ -478,7 +493,7 @@ export function renderVisitorHTML() {
 
       const wrapJab = document.getElementById('wrap-jabatan');
       const contJab = document.getElementById('input-jabatan-container');
-      document.getElementById('lbl-jabatan').innerText = (ev.jabatan_label || 'Jabatan') + ' *';
+      document.getElementById('lbl-jabatan').innerHTML = (ev.jabatan_label || 'Jabatan') + ' <span class="text-rose-600">*</span>';
       if (ev.jabatan_mode === 'hidden') {
         wrapJab.classList.add('hidden');
       } else {
@@ -671,6 +686,7 @@ export function renderVisitorHTML() {
     canvas.addEventListener('pointerdown', (e) => {
       isDrawing = true;
       hasSigned = true;
+      document.getElementById('sig-hint').classList.add('hidden');
       const pos = getPos(e);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
@@ -686,6 +702,7 @@ export function renderVisitorHTML() {
     function clearCanvas() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       hasSigned = false;
+      document.getElementById('sig-hint').classList.remove('hidden');
     }
 
     document.getElementById('form-absensi').addEventListener('submit', async (e) => {
@@ -800,7 +817,7 @@ export function renderVisitorHTML() {
           ['Nama Peserta', t.nama],
           ['Instansi / Lembaga', t.instansi],
           ['Jabatan', t.jabatan],
-          ['Tanggal & Lokasi', t.event_date + ' | ' + t.location_name],
+          ['Tanggal & Lokasi', formatTanggalID(t.event_date) + ' | ' + t.location_name],
           ['Waktu Tercatat', t.timestamp]
         ];
         rows.forEach((r, idx) => {
