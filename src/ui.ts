@@ -148,6 +148,7 @@ export function renderVisitorHTML() {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daftar Hadir Kegiatan — E-Presensi Digital</title>
+  <link id="event-favicon" rel="icon" type="image/png" href="data:," />
   ${SHARED_STYLES}
 </head>
 <body class="p-4 md:p-8" data-theme="emerald">
@@ -331,6 +332,19 @@ export function renderVisitorHTML() {
       document.getElementById('admin-entry-link').innerText = isKiosk ? '🔓 Buka Kiosk' : '⚙️ Admin';
     }
 
+    function setEventFavicon(logoDataUrl) {
+      if (!logoDataUrl) return;
+      let link = document.getElementById('event-favicon');
+      if (!link) {
+        link = document.createElement('link');
+        link.id = 'event-favicon';
+        link.rel = 'icon';
+        link.type = 'image/png';
+        document.head.appendChild(link);
+      }
+      link.href = logoDataUrl;
+    }
+
     async function loadPublicEvents(overrideEventId) {
       applyKioskBadge();
       const params = new URLSearchParams(window.location.search);
@@ -393,6 +407,7 @@ export function renderVisitorHTML() {
       if (activeEvent.logo_base64) {
         hLogo.src = activeEvent.logo_base64;
         hLogo.classList.remove('hidden');
+        setEventFavicon(activeEvent.logo_base64);
       } else {
         hLogo.classList.add('hidden');
       }
@@ -864,6 +879,7 @@ export function renderAdminHTML() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Admin & History — E-Presensi Digital</title>
+  <link id="event-favicon" rel="icon" type="image/png" href="data:," />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   ${SHARED_STYLES}
 </head>
@@ -1370,6 +1386,19 @@ export function renderAdminHTML() {
     let editLogoBase64 = '';
     let liveRefreshTimer = null;
 
+    function setEventFavicon(logoDataUrl) {
+      if (!logoDataUrl) return;
+      let link = document.getElementById('event-favicon');
+      if (!link) {
+        link = document.createElement('link');
+        link.id = 'event-favicon';
+        link.rel = 'icon';
+        link.type = 'image/png';
+        document.head.appendChild(link);
+      }
+      link.href = logoDataUrl;
+    }
+
     function updateKioskButtonUI() {
       const isKiosk = localStorage.getItem('pkkm_kiosk_locked') === '1';
       const btn = document.getElementById('btn-kiosk-toggle');
@@ -1767,6 +1796,7 @@ export function renderAdminHTML() {
         prev.src = editLogoBase64;
         prev.classList.remove('hidden');
         place.classList.add('hidden');
+        setEventFavicon(editLogoBase64);
       } else {
         prev.classList.add('hidden');
         place.classList.remove('hidden');
@@ -2092,6 +2122,7 @@ export function renderAdminHTML() {
           prev.src = editLogoBase64;
           prev.classList.remove('hidden');
           document.getElementById('cust-logo-placeholder').classList.add('hidden');
+          setEventFavicon(editLogoBase64);
         };
         img.src = e.target.result;
       };
