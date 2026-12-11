@@ -914,20 +914,29 @@ export function renderAdminHTML() {
         <span class="px-3 py-1 text-xs font-semibold accent-badge rounded-full">Panel Kontrol & Arsip Panitia</span>
         <h1 class="text-xl font-bold text-slate-800 mt-1">Dashboard Admin E-Presensi</h1>
       </div>
+      <button type="button" id="logout-btn" onclick="logoutAdmin()" class="hidden neu-btn px-4 py-2.5 text-xs font-bold text-red-600">Keluar</button>
       <a href="/" class="neu-btn px-4 py-2.5 text-xs font-bold accent-text">
         ← Kembali ke Form Pengunjung
       </a>
     </header>
 
-    <!-- Kotak Autentikasi PIN -->
+    <!-- Kotak Login Email + Password -->
     <div id="admin-login-box" class="neu-card p-8 max-w-md mx-auto text-center fade-slide">
       <div class="w-14 h-14 rounded-2xl accent-badge flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
         🔒
       </div>
-      <h2 class="text-xl font-bold text-slate-800 mb-1">Verifikasi PIN Panitia</h2>
-      <p class="text-sm text-slate-500 mb-6">Masukkan PIN untuk mengelola acara, melihat history lampau, dan cetak laporan</p>
-      <input type="password" id="admin-pin-input" onkeydown="if(event.key==='Enter') loginAdmin()" placeholder="Masukkan PIN Admin" class="neu-inset w-full px-4 py-3 text-center text-lg tracking-widest mb-4" />
-      <button onclick="loginAdmin()" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
+      <h2 id="login-title" class="text-xl font-bold text-slate-800 mb-1">Masuk Panel Panitia</h2>
+      <p id="login-subtitle" class="text-sm text-slate-500 mb-6">Masuk dengan email dan password untuk mengelola acara, melihat history, dan cetak laporan</p>
+      <form id="login-form" onsubmit="event.preventDefault(); submitLogin();" class="space-y-3 text-left">
+        <input type="email" id="admin-email-input" autocomplete="username" required placeholder="Email admin" class="neu-inset w-full px-4 py-3" />
+        <input type="password" id="admin-password-input" autocomplete="current-password" required placeholder="Password" class="neu-inset w-full px-4 py-3" />
+        <div id="setup-fields" class="hidden space-y-3">
+          <input type="password" id="admin-password2-input" autocomplete="new-password" placeholder="Ulangi password (min. 8 karakter)" class="neu-inset w-full px-4 py-3" />
+          <input type="password" id="admin-oldpin-input" autocomplete="off" placeholder="PIN admin lama (untuk verifikasi)" class="neu-inset w-full px-4 py-3" />
+          <p class="text-xs text-slate-500">Belum ada akun admin. Buat akun pertama dengan memasukkan PIN admin lama sebagai bukti bahwa Anda panitia.</p>
+        </div>
+        <button type="submit" id="login-submit" class="neu-btn-accent w-full py-3 font-semibold">Masuk Dashboard</button>
+      </form>
     </div>
 
     <!-- Konten Utama Admin -->
@@ -1154,8 +1163,11 @@ export function renderAdminHTML() {
               </select>
             </div>
             <div class="md:col-span-2">
-              <label class="block text-xs font-bold text-slate-600 mb-1">Ganti PIN Admin Global (Opsional)</label>
-              <input type="text" id="cust-pin" placeholder="Kosongkan jika tidak ingin mengubah PIN" class="neu-inset w-full px-4 py-2.5" />
+              <label class="block text-xs font-bold text-slate-600 mb-1">Akun Admin (<span id="admin-email-label"></span>)</label>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="changePassword()" class="neu-btn px-4 py-2.5 text-xs font-bold accent-text">Ganti Password Saya</button>
+                <button type="button" onclick="addAdminUser()" class="neu-btn px-4 py-2.5 text-xs font-bold accent-text">Tambah Akun Admin</button>
+              </div>
             </div>
           </div>
 
@@ -1691,7 +1703,7 @@ export function renderAdminHTML() {
       try {
         const res = await fetch('/api/admin/checkin-scan', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+          headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
           body: JSON.stringify({ event_id: managedEventId, token, gps_lat: scanLat, gps_lng: scanLng })
         });
         const data = await res.json();
@@ -1709,7 +1721,7 @@ export function renderAdminHTML() {
     async function refreshAttendancesAfterScan() {
       if (!managedEventId || !currentPin) return;
       const res = await fetch('/api/admin/attendances/' + managedEventId, {
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       if (res.ok) {
         currentAttendances = await res.json();
@@ -1733,7 +1745,7 @@ export function renderAdminHTML() {
     async function generateCheckinTokens() {
       const res = await fetch('/api/admin/events/' + managedEventId + '/generate-tokens', {
         method: 'POST',
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error || 'Gagal membuat kode QR.');
@@ -1745,7 +1757,7 @@ export function renderAdminHTML() {
       const box = document.getElementById('tokens-list');
       box.innerHTML = '<p class="text-slate-500 text-center py-4">Memuat kode QR...</p>';
       const res = await fetch('/api/admin/events/' + managedEventId + '/tokens', {
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       if (!res.ok) {
         box.innerHTML = '<p class="text-rose-600 text-center py-4">Gagal memuat. Pastikan migrasi 0001_checkin_tokens.sql sudah dijalankan di D1.</p>';
@@ -1764,7 +1776,7 @@ export function renderAdminHTML() {
             '<div class="text-slate-500 truncate">' + r.instansi + (r.jabatan && r.jabatan !== '-' ? ' • ' + r.jabatan : '') + '</div>' +
             '<div class="mt-1 font-semibold ' + (r.used_at ? 'text-emerald-700' : 'text-amber-700') + '">' + (r.used_at ? '✅ Sudah hadir' : '⏳ Belum hadir') + '</div>' +
           '</div>' +
-          '<button onclick="copyCardLink(\'' + r.token + '\')" class="neu-btn px-3 py-2 font-bold text-emerald-700 shrink-0">🔗 Salin Tautan</button>' +
+          '<button onclick="copyCardLink(\\'' + r.token + '\\')" class="neu-btn px-3 py-2 font-bold text-emerald-700 shrink-0">🔗 Salin Tautan</button>' +
         '</div>';
       }).join('');
       rows.forEach((r, i) => {
@@ -1784,22 +1796,133 @@ export function renderAdminHTML() {
       }
     }
 
+    // currentPin sekarang menyimpan TOKEN SESI (bukan PIN), dikirim di header x-admin-token.
+    try { currentPin = localStorage.getItem('adminToken') || ''; } catch (_) {}
+    let setupMode = false;
+
+    function saveToken(t) {
+      currentPin = t || '';
+      try { if (t) localStorage.setItem('adminToken', t); else localStorage.removeItem('adminToken'); } catch (_) {}
+    }
+
+    function showLoginBox() {
+      document.getElementById('admin-panel').classList.add('hidden');
+      document.getElementById('logout-btn').classList.add('hidden');
+      document.getElementById('admin-login-box').classList.remove('hidden');
+    }
+
+    async function prepareLoginBox() {
+      try {
+        const r = await fetch('/api/admin/auth-status');
+        const st = await r.json();
+        setupMode = !st.has_admin;
+      } catch (_) { setupMode = false; }
+      document.getElementById('setup-fields').classList.toggle('hidden', !setupMode);
+      document.getElementById('admin-password-input').setAttribute('autocomplete', setupMode ? 'new-password' : 'current-password');
+      document.getElementById('login-title').textContent = setupMode ? 'Buat Akun Admin Pertama' : 'Masuk Panel Panitia';
+      document.getElementById('login-submit').textContent = setupMode ? 'Buat Akun & Masuk' : 'Masuk Dashboard';
+    }
+
+    async function submitLogin() {
+      const email = document.getElementById('admin-email-input').value.trim();
+      const password = document.getElementById('admin-password-input').value;
+      let url = '/api/admin/login';
+      let body = { email: email, password: password };
+      if (setupMode) {
+        const pw2 = document.getElementById('admin-password2-input').value;
+        if (password.length < 8) return alert('Password minimal 8 karakter.');
+        if (password !== pw2) return alert('Ulangan password tidak sama.');
+        url = '/api/admin/setup';
+        body.pin = document.getElementById('admin-oldpin-input').value;
+      }
+      const btn = document.getElementById('login-submit');
+      btn.disabled = true;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok || !data || !data.token) {
+          return alert((data && data.error) || ('Gagal masuk (kode ' + res.status + ').'));
+        }
+        saveToken(data.token);
+        document.getElementById('admin-password-input').value = '';
+        document.getElementById('admin-password2-input').value = '';
+        document.getElementById('admin-oldpin-input').value = '';
+        await loginAdmin();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logoutAdmin() {
+      try {
+        await fetch('/api/admin/logout', { method: 'POST', headers: { 'x-admin-token': currentPin } });
+      } catch (_) {}
+      saveToken('');
+      if (liveRefreshTimer) { clearInterval(liveRefreshTimer); liveRefreshTimer = null; }
+      await prepareLoginBox();
+      showLoginBox();
+    }
+
+    async function changePassword() {
+      const oldPw = prompt('Password lama:');
+      if (oldPw === null) return;
+      const newPw = prompt('Password baru (minimal 8 karakter):');
+      if (newPw === null) return;
+      if (newPw.length < 8) return alert('Password baru minimal 8 karakter.');
+      if (prompt('Ulangi password baru:') !== newPw) return alert('Ulangan password tidak sama.');
+      const res = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
+        body: JSON.stringify({ old_password: oldPw, new_password: newPw })
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok ? 'Password berhasil diganti.' : (data.error || 'Gagal mengganti password.'));
+    }
+
+    async function addAdminUser() {
+      const email = prompt('Email admin baru:');
+      if (!email) return;
+      const pw = prompt('Password untuk admin baru (minimal 8 karakter):');
+      if (pw === null) return;
+      if (pw.length < 8) return alert('Password minimal 8 karakter.');
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
+        body: JSON.stringify({ email: email, password: pw })
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok ? 'Akun admin ' + email + ' berhasil ditambahkan.' : (data.error || 'Gagal menambah admin.'));
+    }
+
+    // Memuat (ulang) seluruh data dashboard memakai token sesi.
     async function loginAdmin() {
-      const pin = document.getElementById('admin-pin-input').value;
+      if (!currentPin) { await prepareLoginBox(); return showLoginBox(); }
       const res = await fetch('/api/admin/init', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin })
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
+        body: '{}'
       });
 
+      if (res.status === 401) {
+        saveToken('');
+        await prepareLoginBox();
+        showLoginBox();
+        return;
+      }
       if (!res.ok) {
-        let msg = 'PIN Admin salah!';
+        let msg = 'Gagal memuat dashboard (kode ' + res.status + ').';
         try { const e = await res.json(); if (e && e.error) msg = e.error; } catch (_) {}
         return alert(msg);
       }
       const data = await res.json();
-      currentPin = pin;
       allEvents = data.events;
+      document.getElementById('admin-email-label').textContent = data.admin_email || '';
+      document.getElementById('logout-btn').classList.remove('hidden');
       primarySlotId = data.active_event_id;
       secondarySlotId = data.second_active_event_id;
       if (!managedEventId) managedEventId = primarySlotId || allEvents[0]?.id || 1;
@@ -1825,7 +1948,7 @@ export function renderAdminHTML() {
         liveRefreshTimer = setInterval(async () => {
           if (!managedEventId || !currentPin) return;
           const res = await fetch('/api/admin/attendances/' + managedEventId, {
-            headers: { 'x-admin-pin': currentPin }
+            headers: { 'x-admin-token': currentPin }
           });
           if (res.ok) {
             const freshRows = await res.json();
@@ -1924,7 +2047,7 @@ export function renderAdminHTML() {
 
     async function downloadFullBackupJSON() {
       const res = await fetch('/api/admin/backup', {
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       if (!res.ok) return alert('Gagal membuat file backup.');
       const data = await res.json();
@@ -1954,7 +2077,7 @@ export function renderAdminHTML() {
             const evAtts = parsed.attendances.filter(a => a.event_id === ev.id);
             await fetch('/api/admin/restore-event', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+              headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
               body: JSON.stringify({ event: ev, attendances: evAtts })
             });
           }
@@ -1971,7 +2094,7 @@ export function renderAdminHTML() {
     async function switchManagedEvent() {
       managedEventId = Number(document.getElementById('admin-event-selector').value);
       const res = await fetch('/api/admin/attendances/' + managedEventId, {
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       currentAttendances = await res.json();
       const ev = allEvents.find(e => e.id === managedEventId);
@@ -2187,7 +2310,7 @@ export function renderAdminHTML() {
 
       await fetch('/api/admin/events/' + id + '/toggle-active', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
         body: JSON.stringify({ is_active: isActive })
       });
 
@@ -2206,7 +2329,7 @@ export function renderAdminHTML() {
     async function setEventSlot(slot, eventId) {
       await fetch('/api/admin/active-slots', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
         body: JSON.stringify({ slot, event_id: eventId })
       });
       if (slot === 1) primarySlotId = eventId;
@@ -2307,7 +2430,7 @@ export function renderAdminHTML() {
 
       const res = await fetch('/api/admin/attendance/' + id, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
         body: JSON.stringify(payload)
       });
 
@@ -2338,7 +2461,7 @@ export function renderAdminHTML() {
       if (!title) return;
       const res = await fetch('/api/admin/events', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
         body: JSON.stringify({ title })
       });
       if (res.ok) {
@@ -2454,20 +2577,16 @@ export function renderAdminHTML() {
         gps_enabled: document.getElementById('tog-gps').checked,
         gps_lat: document.getElementById('cust-lat').value,
         gps_lng: document.getElementById('cust-lng').value,
-        gps_radius_meters: document.getElementById('cust-radius').value,
-        new_pin: document.getElementById('cust-pin').value
+        gps_radius_meters: document.getElementById('cust-radius').value
       };
 
       const res = await fetch('/api/admin/events/' + managedEventId, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': currentPin },
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': currentPin },
         body: JSON.stringify(payload)
       });
 
       if (res.ok) {
-        if (payload.new_pin && payload.new_pin.trim().length >= 4) {
-          currentPin = payload.new_pin.trim();
-        }
         alert('Kustomisasi acara berhasil disimpan!');
         await loginAdmin();
       }
@@ -2478,7 +2597,7 @@ export function renderAdminHTML() {
       if (!confirm('Hapus permanen acara ini beserta seluruh data kehadirannya? (Gunakan tombol "Arsipkan ke History" jika hanya ingin menutup acara).')) return;
       await fetch('/api/admin/events/' + managedEventId, {
         method: 'DELETE',
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       managedEventId = null;
       await loginAdmin();
@@ -2488,7 +2607,7 @@ export function renderAdminHTML() {
       if (!confirm('Hapus data peserta ini?')) return;
       await fetch('/api/admin/attendance/' + id, {
         method: 'DELETE',
-        headers: { 'x-admin-pin': currentPin }
+        headers: { 'x-admin-token': currentPin }
       });
       switchManagedEvent();
     }
@@ -2507,6 +2626,8 @@ export function renderAdminHTML() {
       a.download = \`Daftar_Hadir_\${safeTitle}_\${ev?.event_date || ''}.csv\`;
       a.click();
     }
+
+    loginAdmin();
   </script>
 </body>
 </html>`;

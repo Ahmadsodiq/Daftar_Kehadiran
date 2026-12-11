@@ -434,22 +434,217 @@ app.post('/api/attendance', async (c) => {
   });
 });
 
-// Kunci PIN admin setelah 5 kali salah dalam 15 menit (terkunci 15 menit).
-// Best-effort berbasis memori per isolate Worker — memperlambat tebakan PIN,
-// bukan pengganti menyimpan PIN sebagai hash di database.
-async function verifyPin(c: any) {
-  const ip = clientIp(c);
-  if (isLocked(`pin:${ip}`)) return false;
-  const pin = c.req.header('x-admin-pin');
-  const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first();
-  const ok = !!(cfg && cfg.admin_pin === pin);
-  if (ok) {
-    clearAttempts(`pin:${ip}`);
-  } else {
-    noteAttempt(`pin:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
-  }
-  return ok;
+// ---- Login admin: email + password ----
+// Password disimpan sebagai hash PBKDF2-SHA256 (100.000 iterasi, salt acak per akun).
+// Setelah login, server memberi token sesi (berlaku 12 jam) yang dikirim browser
+// di header "x-admin-token" pada setiap permintaan admin.
+const SESSION_HOURS = 12;
+
+function toHex(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+function fromHex(hex: string): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(new ArrayBuffer(hex.length / 2));
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+async function hashPassword(password: string, saltHex?: string) {
+  const salt = saltHex ? fromHex(saltHex) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 },
+    key,
+    256
+  );
+  return { hash: toHex(bits), salt: toHex(salt) };
+}
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function normEmail(raw: any): string {
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function ensureAuthTables(db: D1Database) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS admin_sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL
+    )`)
+  ]);
+}
+
+async function createSession(db: D1Database, userId: number): Promise<string> {
+  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const expires = new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString();
+  await db.prepare("DELETE FROM admin_sessions WHERE expires_at < ?").bind(new Date().toISOString()).run();
+  await db.prepare('INSERT INTO admin_sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
+    .bind(token, userId, expires)
+    .run();
+  return token;
+}
+
+// Mengembalikan data admin yang sedang login, atau null bila token tidak sah / kedaluwarsa.
+async function getAdmin(c: any): Promise<{ id: number; email: string } | null> {
+  const token = c.req.header('x-admin-token') || '';
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  try {
+    const row: any = await c.env.DB.prepare(
+      `SELECT u.id, u.email FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > ?`
+    )
+      .bind(token, new Date().toISOString())
+      .first();
+    return row ? { id: row.id, email: row.email } : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function verifyPin(c: any) {
+  return !!(await getAdmin(c));
+}
+
+// Apakah sudah ada akun admin? Dipakai halaman login untuk memilih form
+// "Masuk" atau "Buat akun admin pertama".
+app.get('/api/admin/auth-status', async (c) => {
+  await ensureAuthTables(c.env.DB);
+  const row: any = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM admin_users').first();
+  return c.json({ has_admin: !!(row && row.n > 0) });
+});
+
+// Buat akun admin PERTAMA. Hanya bisa dipakai saat belum ada akun sama sekali,
+// dan wajib menyertakan PIN lama (global_config.admin_pin) sebagai bukti pemilik.
+app.post('/api/admin/setup', async (c) => {
+  const ip = clientIp(c);
+  if (isLocked(`login:${ip}`)) {
+    return c.json({ error: 'Terlalu banyak percobaan yang salah. Coba lagi 15 menit lagi.' }, 429);
+  }
+  await ensureAuthTables(c.env.DB);
+  const existing: any = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM admin_users').first();
+  if (existing && existing.n > 0) {
+    return c.json({ error: 'Akun admin sudah ada. Silakan masuk dengan email dan password.' }, 403);
+  }
+  const b = await c.req.json().catch(() => ({} as any));
+  const email = normEmail(b.email);
+  const password = typeof b.password === 'string' ? b.password : '';
+  const pin = typeof b.pin === 'string' ? b.pin.trim() : '';
+
+  const cfg: any = await c.env.DB.prepare('SELECT admin_pin FROM global_config WHERE id = 1').first().catch(() => null);
+  if (!cfg || !cfg.admin_pin || cfg.admin_pin !== pin) {
+    noteAttempt(`login:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+    return c.json({ error: 'PIN lama salah. PIN ini ada di tabel global_config (kolom admin_pin).' }, 401);
+  }
+  if (!isValidEmail(email)) return c.json({ error: 'Format email tidak valid.' }, 400);
+  if (password.length < 8) return c.json({ error: 'Password minimal 8 karakter.' }, 400);
+
+  const { hash, salt } = await hashPassword(password);
+  const res: any = await c.env.DB.prepare(
+    'INSERT INTO admin_users (email, password_hash, password_salt) VALUES (?, ?, ?)'
+  )
+    .bind(email, hash, salt)
+    .run();
+  clearAttempts(`login:${ip}`);
+  const token = await createSession(c.env.DB, Number(res.meta.last_row_id));
+  return c.json({ token, email });
+});
+
+// Login: kunci setelah 5 kali salah dalam 15 menit (best-effort per isolate Worker).
+app.post('/api/admin/login', async (c) => {
+  const ip = clientIp(c);
+  if (isLocked(`login:${ip}`)) {
+    return c.json({ error: 'Terlalu banyak percobaan yang salah. Coba lagi 15 menit lagi.' }, 429);
+  }
+  await ensureAuthTables(c.env.DB);
+  const b = await c.req.json().catch(() => ({} as any));
+  const email = normEmail(b.email);
+  const password = typeof b.password === 'string' ? b.password : '';
+
+  const user: any = await c.env.DB.prepare(
+    'SELECT id, email, password_hash, password_salt FROM admin_users WHERE email = ?'
+  )
+    .bind(email)
+    .first();
+  // Hitung hash meski email tidak terdaftar, supaya waktu respons sama.
+  const { hash } = await hashPassword(password, user ? user.password_salt : '00'.repeat(16));
+  if (!user || !safeEqual(hash, user.password_hash)) {
+    noteAttempt(`login:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+    return c.json({ error: 'Email atau password salah.' }, 401);
+  }
+  clearAttempts(`login:${ip}`);
+  const token = await createSession(c.env.DB, user.id);
+  return c.json({ token, email: user.email });
+});
+
+app.post('/api/admin/logout', async (c) => {
+  const token = c.req.header('x-admin-token') || '';
+  if (token) {
+    await c.env.DB.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(token).run().catch(() => null);
+  }
+  return c.json({ success: true });
+});
+
+// Ganti password akun yang sedang login (wajib password lama).
+app.post('/api/admin/change-password', async (c) => {
+  const admin = await getAdmin(c);
+  if (!admin) return c.json({ error: 'Unauthorized' }, 401);
+  const b = await c.req.json().catch(() => ({} as any));
+  const oldPw = typeof b.old_password === 'string' ? b.old_password : '';
+  const newPw = typeof b.new_password === 'string' ? b.new_password : '';
+  if (newPw.length < 8) return c.json({ error: 'Password baru minimal 8 karakter.' }, 400);
+  const user: any = await c.env.DB.prepare('SELECT password_hash, password_salt FROM admin_users WHERE id = ?')
+    .bind(admin.id)
+    .first();
+  const { hash } = await hashPassword(oldPw, user.password_salt);
+  if (!safeEqual(hash, user.password_hash)) return c.json({ error: 'Password lama salah.' }, 401);
+  const next = await hashPassword(newPw);
+  await c.env.DB.prepare('UPDATE admin_users SET password_hash = ?, password_salt = ? WHERE id = ?')
+    .bind(next.hash, next.salt, admin.id)
+    .run();
+  // Keluarkan sesi lain milik akun ini.
+  await c.env.DB.prepare('DELETE FROM admin_sessions WHERE user_id = ? AND token != ?')
+    .bind(admin.id, c.req.header('x-admin-token') || '')
+    .run();
+  return c.json({ success: true });
+});
+
+// Tambah akun admin lain (hanya oleh admin yang sudah login).
+app.post('/api/admin/users', async (c) => {
+  const admin = await getAdmin(c);
+  if (!admin) return c.json({ error: 'Unauthorized' }, 401);
+  const b = await c.req.json().catch(() => ({} as any));
+  const email = normEmail(b.email);
+  const password = typeof b.password === 'string' ? b.password : '';
+  if (!isValidEmail(email)) return c.json({ error: 'Format email tidak valid.' }, 400);
+  if (password.length < 8) return c.json({ error: 'Password minimal 8 karakter.' }, 400);
+  const dup: any = await c.env.DB.prepare('SELECT id FROM admin_users WHERE email = ?').bind(email).first();
+  if (dup) return c.json({ error: 'Email ini sudah terdaftar sebagai admin.' }, 409);
+  const { hash, salt } = await hashPassword(password);
+  await c.env.DB.prepare('INSERT INTO admin_users (email, password_hash, password_salt) VALUES (?, ?, ?)')
+    .bind(email, hash, salt)
+    .run();
+  return c.json({ success: true });
+});
 
 // ---- Mode Scan check-in panitia ----
 
@@ -595,18 +790,9 @@ app.post('/api/admin/checkin-scan', async (c) => {
 
 // Init Admin: Muat seluruh acara beserta jumlah peserta masing-masing untuk History
 app.post('/api/admin/init', async (c) => {
-  const { pin } = await c.req.json();
-  const ip = clientIp(c);
-  if (isLocked(`pin:${ip}`)) {
-    return c.json({ error: 'Terlalu banyak percobaan PIN yang salah. Coba lagi 15 menit lagi.' }, 429);
-  }
-  const cfg: any = await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first();
-
-  if (!cfg || cfg.admin_pin !== pin) {
-    noteAttempt(`pin:${ip}`, 5, 15 * 60 * 1000, 15 * 60 * 1000);
-    return c.json({ error: 'PIN Admin salah!' }, 401);
-  }
-  clearAttempts(`pin:${ip}`);
+  const admin = await getAdmin(c);
+  if (!admin) return c.json({ error: 'Sesi login berakhir. Silakan masuk lagi.' }, 401);
+  const cfg: any = (await c.env.DB.prepare('SELECT * FROM global_config WHERE id = 1').first()) || {};
 
   const { results: events } = await c.env.DB.prepare(`
     SELECT e.*, (SELECT COUNT(*) FROM attendances a WHERE a.event_id = e.id) AS attendee_count
@@ -624,6 +810,7 @@ app.post('/api/admin/init', async (c) => {
   return c.json({
     active_event_id: cfg.active_event_id || null,
     second_active_event_id: cfg.second_active_event_id || null,
+    admin_email: admin.email,
     events,
     attendances
   });
@@ -850,12 +1037,6 @@ app.put('/api/admin/events/:id', async (c) => {
   if (!statusVal) {
     await c.env.DB.prepare('UPDATE global_config SET active_event_id = NULL WHERE active_event_id = ?').bind(id).run();
     await c.env.DB.prepare('UPDATE global_config SET second_active_event_id = NULL WHERE second_active_event_id = ?').bind(id).run();
-  }
-
-  if (b.new_pin && b.new_pin.trim().length >= 4) {
-    await c.env.DB.prepare('UPDATE global_config SET admin_pin = ? WHERE id = 1')
-      .bind(b.new_pin.trim())
-      .run();
   }
 
   return c.json({ success: true });
